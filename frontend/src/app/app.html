@@ -1,5 +1,5 @@
 <canvas #tela></canvas>
-<div class="placar">{{ posicao() }} &middot; Voltas {{ voltas() }}/3 &middot; Velocidade {{ velocidade() }}</div>
+<div class="placar">{{ posicao() }} &middot; Voltas {{ voltas() }}/3 &middot; Velocidade {{ velocidade() }} &middot; Pneu {{ pneu() }}% &middot; B: box</div>
 @if (aviso()) {
   <div class="aviso">{{ aviso() }}</div>
 }
@@ -14,4 +14,7 @@
     }
     <button type="button" (click)="correrDeNovo()">Correr de novo</button>
   </div>
+}
+@if (avisoBox()) {
+  <div class="aviso">{{ avisoBox() }}</div>
 }

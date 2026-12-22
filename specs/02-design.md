@@ -54,6 +54,8 @@ um `AtomicReference`), e a tela só lê a foto.
 | `classificacao`, `fiscal`, `boxes` | programas consumidores | `eventos` |
 | `simulador` | carga sem tela | `eventos` |
 
+O Fiscal também consulta a `Pista`, para saber onde é grama.
+
 ## Decisões
 | Decisão | Motivo | O que se aprende |
 |---|---|---|

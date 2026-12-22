@@ -1,8 +1,11 @@
 package faisca.web;
 
+import faisca.boxes.BoxRabbit;
 import faisca.corrida.Comandos;
 import faisca.corrida.Corrida;
 import faisca.corrida.Foto;
+import faisca.mensageria.FilaDeEnvio;
+import faisca.mensageria.PublicadorKafka;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.util.List;
@@ -38,15 +41,30 @@ public class CorridaSocket extends TextWebSocketHandler {
     private final Map<WebSocketSession, Piloto> pilotos = new ConcurrentHashMap<>();
     private final ScheduledExecutorService relogio = Executors.newSingleThreadScheduledExecutor();
     private final JsonMapper json;
+    // um só produtor para todas as corridas, atrás de uma fila em memória
+    private final BoxRabbit box = new BoxRabbit();
+    private final PublicadorKafka kafka = new PublicadorKafka();
+    private final FilaDeEnvio fila = new FilaDeEnvio(1000, 1, kafka);
 
     public CorridaSocket(JsonMapper json) {
         this.json = json;
         relogio.scheduleAtFixedRate(this::passo, 0, 16, TimeUnit.MILLISECONDS);
     }
 
+    public PublicadorKafka kafka() {
+        return kafka;
+    }
+
+    public FilaDeEnvio fila() {
+        return fila;
+    }
+
     @Override
     public void afterConnectionEstablished(WebSocketSession sessao) {
-        pilotos.put(sessao, new Piloto());
+        Piloto piloto = new Piloto();
+        piloto.corrida.aoPublicar(fila);
+        piloto.corrida.usarBox(box);
+        pilotos.put(sessao, piloto);
     }
 
     @Override
@@ -85,6 +103,9 @@ public class CorridaSocket extends TextWebSocketHandler {
     @PreDestroy
     void desligar() {
         relogio.shutdownNow();
+        fila.close();
+        kafka.close();
+        box.close();
         pilotos.values().forEach(p -> p.corrida.close());
     }
 }

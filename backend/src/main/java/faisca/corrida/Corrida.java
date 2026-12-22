@@ -1,5 +1,7 @@
 package faisca.corrida;
 
+import faisca.eventos.Evento;
+import faisca.eventos.Publicador;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -9,11 +11,17 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class Corrida implements AutoCloseable {
     public static final int VOLTAS = 3;
     private static final int PASSO_MS = 16;
+    private static final int PASSOS_POR_TELEMETRIA = 6; // cerca de 10 por segundo
 
     private final long largada;
+    private final String prova = java.util.UUID.randomUUID().toString().substring(0, 8);
     private final int voltas;
     private volatile boolean encerrada;   // escrita por quem vence, lida por todos
     private volatile List<Foto> resultado; // classificação congelada no fim
+    private volatile Publicador publicador = evento -> true; // por padrão, ninguém ouve
+    private int passosDoJogador;
+    private static final long ESPERA_NO_BOX_MS = 10_000;
+    private volatile Box box; // sem box, ninguém para
     private final AtomicInteger chegadas = new AtomicInteger();
     private final Competidor jogador;
     private final List<Competidor> competidores = new ArrayList<>();
@@ -43,19 +51,42 @@ public class Corrida implements AutoCloseable {
     }
 
     private void pilotar(Competidor robo, double velocidade, double faixa) {
+        int passos = 0;
         try {
             while (!Thread.currentThread().isInterrupted()) {
                 if (segundosParaLargar() == 0 && !encerrada) {
-                    bater(robo);
-                    if (robo.andar(Robo.decidir(robo.foto(), velocidade, faixa), voltas, chegadas)) {
-                        encerrada = true;
+                    Box atual = box;
+                    if (atual == null || !robo.esperandoBox(atual)) {
+                        bater(robo);
+                        if (robo.andar(Robo.decidir(robo.foto(), velocidade, faixa), voltas, chegadas)) {
+                            encerrada = true;
+                        }
+                        if (atual != null) {
+                            robo.depoisDeAndar(atual, prova, voltas, false, ESPERA_NO_BOX_MS);
+                        }
                     }
+                    if (++passos % PASSOS_POR_TELEMETRIA == 0) enviarTelemetria(robo);
                 }
                 Thread.sleep(PASSO_MS);
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    public void usarBox(Box box) {
+        this.box = box;
+    }
+
+    /** Liga a corrida a quem vai receber a telemetria dos carros. */
+    public void aoPublicar(Publicador destino) {
+        this.publicador = destino;
+    }
+
+    private void enviarTelemetria(Competidor carro) {
+        Foto f = carro.foto();
+        publicador.publicar(new Evento(Evento.Tipo.TELEMETRIA, prova, carro.numero(),
+                f.x(), f.y(), f.velocidade(), f.voltas(), f.percorrido(), System.currentTimeMillis()));
     }
 
     // A lista não muda depois da largada; as fotos são lidas sem cadeado.
@@ -66,8 +97,15 @@ public class Corrida implements AutoCloseable {
     /** Chamado sempre pela mesma thread (o relógio do servidor). */
     public void moverJogador(Comandos comandos) {
         if (segundosParaLargar() == 0 && !encerrada) {
-            bater(jogador);
-            if (jogador.andar(comandos, voltas, chegadas)) encerrada = true;
+            Box atual = box;
+            if (atual == null || !jogador.esperandoBox(atual)) {
+                bater(jogador);
+                if (jogador.andar(comandos, voltas, chegadas)) encerrada = true;
+                if (atual != null) {
+                    jogador.depoisDeAndar(atual, prova, voltas, comandos.box(), ESPERA_NO_BOX_MS);
+                }
+            }
+            if (++passosDoJogador % PASSOS_POR_TELEMETRIA == 0) enviarTelemetria(jogador);
         }
     }
 

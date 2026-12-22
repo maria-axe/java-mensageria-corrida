@@ -8,6 +8,7 @@ export interface Medidas {
 export interface Foto {
   numero: number; x: number; y: number; angulo: number; velocidade: number;
   voltas: number; chegada: number;
+  desgaste: number; noBox: boolean; boxPedido: boolean;
 }
 
 export interface Estado {

@@ -1,7 +1,8 @@
 import { Component, ElementRef, OnDestroy, afterNextRender, signal, viewChild } from '@angular/core';
 import { CORES, Cena, Estado, Medidas } from './cena';
 
-const TECLAS: Record<string, 'acelerar' | 'frear' | 'esquerda' | 'direita'> = {
+const TECLAS: Record<string, 'acelerar' | 'frear' | 'esquerda' | 'direita' | 'box'> = {
+  KeyB: 'box',
   ArrowUp: 'acelerar', KeyW: 'acelerar',
   ArrowDown: 'frear', KeyS: 'frear',
   ArrowLeft: 'esquerda', KeyA: 'esquerda',
@@ -21,7 +22,7 @@ const TECLAS: Record<string, 'acelerar' | 'frear' | 'esquerda' | 'direita'> = {
 })
 export class App implements OnDestroy {
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('tela');
-  private readonly comandos = { acelerar: false, frear: false, esquerda: false, direita: false };
+  private readonly comandos = { acelerar: false, frear: false, esquerda: false, direita: false, box: false };
   private cena?: Cena;
   private socket?: WebSocket;
   private ultimoEstado?: Estado;
@@ -30,6 +31,8 @@ export class App implements OnDestroy {
   // signals: o Angular só atualiza o texto quando o valor muda
   readonly voltas = signal(0);
   readonly posicao = signal('');
+  readonly pneu = signal(100);
+  readonly avisoBox = signal('');
   readonly destaque = signal('');
   readonly podio = signal<{ lugar: number; nome: string; cor: string }[]>([]);
   readonly velocidade = signal(0);
@@ -65,6 +68,9 @@ export class App implements OnDestroy {
       const eu = estado.carros[indice];
       this.voltas.set(Math.min(eu.voltas, estado.voltasDaProva));
       this.velocidade.set(Math.round(Math.abs(eu.velocidade) * 30));
+      this.pneu.set(Math.round((1 - eu.desgaste) * 100));
+      this.avisoBox.set(eu.noBox ? 'No box: trocando pneus...'
+        : eu.boxPedido ? 'Box chamado: pare ao fechar a volta' : '');
       this.posicao.set(`${indice + 1}º de ${estado.carros.length}`);
       if (estado.contagem > 0) this.destaque.set(String(estado.contagem));
       else this.destaque.set('');
@@ -100,7 +106,7 @@ export class App implements OnDestroy {
 
   soltarTudo(): void {
     this.comandos.acelerar = this.comandos.frear = false;
-    this.comandos.esquerda = this.comandos.direita = false;
+    this.comandos.esquerda = this.comandos.direita = this.comandos.box = false;
     this.enviar();
   }
 

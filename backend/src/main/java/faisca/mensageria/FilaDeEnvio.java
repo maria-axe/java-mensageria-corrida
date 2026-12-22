@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.atomic.LongAdder;
 
 /**
  * Produtor e consumidor: quem publica só deixa o evento na fila e segue em frente.
@@ -14,6 +15,7 @@ import java.util.concurrent.BlockingQueue;
 public class FilaDeEnvio implements Publicador, AutoCloseable {
     private final BlockingQueue<Evento> fila;
     private final Publicador destino;
+    private final LongAdder descartados = new LongAdder();
     private final List<Thread> threads = new ArrayList<>();
 
     public FilaDeEnvio(int capacidade, int trabalhadores, Publicador destino) {
@@ -30,7 +32,13 @@ public class FilaDeEnvio implements Publicador, AutoCloseable {
     /** Nunca espera: devolve false se a fila estiver cheia. */
     @Override
     public boolean publicar(Evento evento) {
-        return fila.offer(evento);
+        boolean coube = fila.offer(evento);
+        if (!coube) descartados.increment();
+        return coube;
+    }
+
+    public long descartados() {
+        return descartados.sum();
     }
 
     public int pendentes() {

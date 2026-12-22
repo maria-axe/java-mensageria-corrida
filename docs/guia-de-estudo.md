@@ -115,3 +115,103 @@ Ainda não há colisão entre os carros.
   A foto do vencedor é publicada **antes** do aviso, para o pódio nunca sair sem ele.
 - **Batida:** cada thread lê as fotos dos outros e altera só o próprio carro. Sem
   cadeado, porque ninguém escreve no que é dos outros.
+
+### T4: telemetria, simulador e versão simples
+Cada carro envia posição, velocidade e volta cerca de 10 vezes por segundo. O
+`SistemaSimples` atende um por vez e leva 1 ms em cada.
+
+Rodar (depois de `mvn package`, dentro de `backend/`):
+`java -cp target/classes faisca.simulador.Simulador`
+
+Medição de 10 s por linha, 20 núcleos, 10 eventos/s por carro, desistência em 500 ms:
+
+| Carros | Enviados | Perdidos | Espera média | Espera máxima |
+|---|---|---|---|---|
+| 10 | 987 | 0 | 1 ms | 2 ms |
+| 50 | 4934 | 0 | 1 ms | 6 ms |
+| 100 | 8536 | 0 | 16 ms | 21 ms |
+| 500 | 8935 | 5 | 471 ms | 501 ms |
+| 1000 | 17259 | 8324 | 492 ms | 567 ms |
+| 5000 | 84916 | 75872 | 499 ms | 649 ms |
+
+**Como ler:** o sistema atende perto de 900 eventos por segundo, não importa quantos
+núcleos existam, porque o cadeado deixa um de cada vez. Com 500 carros quase nada
+se perde, mas eles passam o tempo esperando e enviam só uma fração do que deveriam
+(8935 em vez de cerca de 50.000). Perda zero não quer dizer sistema saudável.
+
+### T5: fila em memória
+Os carros entregam o evento à `FilaDeEnvio` (1000 lugares, uma thread consumidora)
+e seguem sem esperar.
+
+| Carros | Enviados | Perdidos | Gravados | Espera média | Evento mais atrasado |
+|---|---|---|---|---|---|
+| 10 | 997 | 0 | 997 | 0 ms | 4 ms |
+| 50 | 4991 | 0 | 4991 | 0 ms | 5 ms |
+| 100 | 9987 | 0 | 9225 | 0 ms | 863 ms |
+| 500 | 49843 | 39636 | 9299 | 0 ms | 1103 ms |
+| 1000 | 99647 | 89384 | 9356 | 0 ms | 1093 ms |
+| 5000 | 486392 | 476057 | 9426 | 0 ms | 1104 ms |
+
+(Em 100 carros, o que não foi gravado nem perdido ainda estava na fila.)
+
+**Como ler, comparando com a T4:**
+- a espera dos carros sumiu;
+- a capacidade **não mudou**: cerca de 9 mil gravados em 10 s;
+- as perdas cresceram, porque agora os carros enviam tudo o que deveriam;
+- o que é gravado chega até 1 s atrasado, o tempo de atravessar a fila cheia.
+
+Fila serve para absorver picos. Contra excesso permanente, só aumentando a
+capacidade de consumo, por exemplo com vários consumidores em paralelo. É o que as
+partições do Kafka permitem.
+
+### T6: Classificação no Kafka
+    carros -> fila em memória -> PublicadorKafka -> corrida.telemetria -> Classificacao
+
+| Conceito | Neste projeto |
+|---|---|
+| tópico | `corrida.telemetria`, o histórico dos eventos |
+| partição | 3; a chave é prova + carro, então cada carro fica em ordem |
+| offset | posição de leitura; a Classificação não grava, e relê tudo |
+| replay | fechar e abrir a Classificação reconstrói o mesmo resultado |
+
+| Carros | Enviados | Perdidos | Gravados no Kafka |
+|---|---|---|---|
+| 10 | 997 | 0 | 997 |
+| 100 | 9983 | 0 | 9983 |
+| 500 | 49892 | 0 | 49892 |
+| 1000 | 99665 | 0 | 99665 |
+| 5000 | 490971 | 0 | 490971 |
+
+**Cuidado ao comparar com a T5:** aqui "gravado" é o Kafka confirmando que guardou o
+evento. O ganho vem de só acrescentar ao fim do log e de o produtor enviar em lotes.
+Não mede quanto a Classificação demora para processar.
+
+### T7: Fiscal, um segundo consumidor
+| | Classificação | Fiscal |
+|---|---|---|
+| grupo | `classificacao` | `fiscal` |
+| offset | não grava, relê tudo | grava, continua de onde parou |
+| serve para | reconstruir o resultado | analisar cada evento uma vez |
+
+Os dois leem o mesmo tópico sem se atrapalhar. O Fiscal faz o `commitSync` **depois**
+de analisar: se cair no meio, relê o trecho em vez de pulá-lo.
+
+**Kafka desligado:** a corrida seguiu normalmente. Os eventos esperaram na fila e
+alguns se perderam.
+
+### T8: box com RabbitMQ
+    carro -> corrida.boxes -> mecânicos -> corrida.boxes.prontos -> carro
+                                  └─ falhou 2 vezes -> corrida.boxes.mortas
+
+| Conceito | No código |
+|---|---|
+| fila durável, mensagem persistente | `Filas`, `BoxRabbit` |
+| `basicQos(1)` | cada mecânico pega um pedido por vez |
+| ack depois de responder | se o mecânico cair no meio, outro recebe |
+| nack com e sem reentrega | tentar de novo, ou mandar para as mortas |
+| um canal por thread | envio, respostas e cada mecânico têm o seu |
+| resposta ignorada se ninguém espera | mensagens podem chegar tarde ou repetidas |
+
+**Experimentos:** rode 1 mecânico e veja a fila crescer no painel; rode com
+`"3 100"` e veja as mortas; feche os mecânicos, corra, e depois abra para ver os
+pedidos atrasados serem atendidos sem efeito.

@@ -5,4 +5,5 @@ package faisca.corrida;
  * passar de uma thread para outra sem risco. "chegada" é 0 enquanto corre.
  */
 public record Foto(int numero, double x, double y, double angulo, double velocidade,
-                   int voltas, double percorrido, int chegada) { }
+                   int voltas, double percorrido, int chegada,
+                   double desgaste, boolean noBox, boolean boxPedido) { }

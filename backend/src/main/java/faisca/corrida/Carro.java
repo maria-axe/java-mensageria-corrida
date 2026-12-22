@@ -15,6 +15,7 @@ public class Carro {
     private double percurso;   // última posição válida na linha central
     private double percorrido; // quanto já avançou desde a largada
     private int voltas;
+    private double desgaste;   // 0 = pneu novo, 1 = acabado
 
     /** Larga na linha de chegada, apontando para a direita. */
     public Carro() {
@@ -35,6 +36,10 @@ public class Carro {
     public double velocidade() { return velocidade; }
     public int voltas() { return voltas; }
     public double percorrido() { return percorrido; }
+    public double desgaste() { return desgaste; }
+
+    void parar() { velocidade = 0; }
+    void trocarPneus() { desgaste = 0; }
 
     /**
      * Reage a um carro encostado neste: afasta metade do que se sobrepôs (o outro
@@ -60,7 +65,9 @@ public class Carro {
         if (c.frear()) velocidade -= FREIO;
         // o atrito sempre puxa a velocidade para zero, andando para frente ou de ré
         velocidade -= Math.signum(velocidade) * Math.min(ATRITO, Math.abs(velocidade));
-        double maxima = Pista.noAsfalto(x, y) ? MAXIMA_ASFALTO : MAXIMA_GRAMA;
+        // pneu gasto perde velocidade: até metade de gasto não se sente
+        double asfalto = MAXIMA_ASFALTO - 5 * Math.max(0, desgaste - 0.5);
+        double maxima = Pista.noAsfalto(x, y) ? asfalto : MAXIMA_GRAMA;
         velocidade = Math.max(-MAXIMA_RE, Math.min(velocidade, maxima));
 
         // parado não vira
@@ -71,6 +78,7 @@ public class Carro {
 
         x += Math.cos(angulo) * velocidade;
         y += Math.sin(angulo) * velocidade;
+        desgaste = Math.min(1, desgaste + Math.abs(velocidade) / 10_000);
         // muro em volta do mapa
         x = Math.max(-200, Math.min(x, Pista.LARGURA + 200));
         y = Math.max(-200, Math.min(y, Pista.ALTURA + 200));

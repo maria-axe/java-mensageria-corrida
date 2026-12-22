@@ -18,6 +18,22 @@ próximas etapas). Em outro terminal, o front (abra http://localhost:4200):
     npm install              # só na primeira vez
     npm start
 
+Para ver a classificação montada a partir do Kafka (em `backend/`):
+
+    mvn -q compile exec:java -Dexec.mainClass=faisca.classificacao.Classificacao
+
+O Fiscal aponta irregularidades, e o Trapaceiro envia eventos falsos para testá-lo:
+
+    mvn -q compile exec:java -Dexec.mainClass=faisca.fiscal.Fiscal
+    mvn -q exec:java -Dexec.mainClass=faisca.fiscal.Trapaceiro
+
+Os mecânicos do box (sem eles, o carro espera 10 s e sai com o pneu velho).
+Argumentos: quantidade e chance de falha em %:
+
+    mvn -q compile exec:java -Dexec.mainClass=faisca.boxes.Mecanicos -Dexec.args="3 20"
+
+Tecla B chama o box. Painel das filas: http://localhost:15672 (guest / guest).
+
 Setas ou WASD: acelerar, virar e frear (segurando o freio, o carro dá ré).
 
 Para entender como tudo foi feito: `docs/guia-de-estudo.md`.

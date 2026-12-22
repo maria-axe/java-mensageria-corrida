@@ -1,4 +1,4 @@
-# Guia de estudo: Corrida Faísca
+# Guia de estudo: Blackout Run
 
 Tudo o que foi feito, com que ferramenta e por quê. Atualizado a cada tarefa.
 
@@ -239,6 +239,7 @@ removemos pacotes com ele rodando. Reiniciar resolveu.
 | `cenario.ts`, `cristo.ts` | calçada, praia, mar, morros e a estátua |
 | `luzes.ts` | a luz dos postes é pintada em uma imagem do chão; só os postes próximos são luzes de verdade |
 | `carroceria.ts` | constrói a lataria por cortes ao longo do carro, ligados por uma pele, e projeta nela faróis, vidros e vincos |
+| `lembranca.ts` | guarda no navegador a foto do menu e dos carros, para o próximo F5 aparecer na hora |
 | `vitrine.ts` | fotografa cada modelo 3D uma vez, para a lista de escolha |
 | `painel.ts` | desenhos do conta-giros e do visor digital |
 | `garagem.ts` | medidas, desenho e peças de cada um dos dez carros |
@@ -257,6 +258,25 @@ vimos 30 milhões de triângulos por quadro, quase todos de 335 carros estaciona
 | `Cena.aliviar` diminui a nitidez se o computador não acompanhar | ajuda máquinas mais fracas |
 
 O tempo de cada quadro caiu de cerca de 35 para 4 ms, no mesmo computador.
+
+Depois, uma segunda rodada levou de 2,2 para 1,1 milhão de triângulos:
+
+| Mudança | Ideia |
+|---|---|
+| roda simples nos carros estacionados | detalhe só onde dá para ver |
+| postes, árvores e pedras separados por bairro (`repetir`) | o que está fora da vista nem é enviado |
+| nada é desenhado na pausa nem com o menu sem foco | o trabalho mais barato é o que não se faz |
+| gráficos Bonito, Leve e Economia | a pessoa escolhe entre beleza e calor |
+
+Na nossa placa, essa segunda rodada quase não mudou o tempo por quadro no modo Bonito (cerca de
+2,6 ms): triângulo já não era o gargalo. O modo Leve baixou para 1,6 ms. Por isso é preciso
+medir de novo depois de cada mudança.
+
+### Pausa e threads
+
+A pausa é um campo `volatile` em `Corrida`: a thread do WebSocket escreve e as threads dos
+robôs leem a cada passo. Elas não são encerradas, só deixam de andar. O horário da largada é
+empurrado pelo tempo parado, para a contagem não correr durante a pausa.
 
 ### Física em estilo arcade
 | Parte | O que faz |

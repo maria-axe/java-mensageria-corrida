@@ -86,8 +86,11 @@ public class CorridaSocket extends TextWebSocketHandler {
     @Override
     protected void handleTextMessage(WebSocketSession sessao, TextMessage mensagem) {
         Piloto piloto = pilotos.get(sessao);
-        if (piloto != null) {
-            piloto.comandos = json.readValue(mensagem.getPayload(), Comandos.class);
+        if (piloto == null) return;
+        switch (mensagem.getPayload()) {
+            case "pausar" -> piloto.corrida.pausar();
+            case "continuar" -> piloto.corrida.continuar();
+            default -> piloto.comandos = json.readValue(mensagem.getPayload(), Comandos.class);
         }
     }
 
@@ -105,6 +108,7 @@ public class CorridaSocket extends TextWebSocketHandler {
         pilotos.forEach((sessao, piloto) -> {
             try {
                 Corrida corrida = piloto.corrida;
+                if (corrida.pausada()) return; // nada mudou, nada a enviar
                 corrida.moverJogador(piloto.comandos);
                 boolean encerrada = corrida.encerrada(); // antes da classificação
                 sessao.sendMessage(new TextMessage(json.writeValueAsString(new Estado(

@@ -1,115 +1,130 @@
-# Corrida Faísca
+# Blackout Run
 
-Uma corrida 3D no navegador, feita para **estudar concorrência, Kafka e RabbitMQ**.
-Você dirige contra 10 robôs, e o que acontece na pista vira mensagens que outros
-programas leem e atendem.
+A 3D street race in the browser, built to **study concurrency, Kafka and RabbitMQ**.
+You drive against 10 bots, and everything that happens on the road becomes messages
+that other programs read and handle.
 
-![Escolha do carro](docs/img/inicio.png)
-![Corrida à noite pelas ruas do Rio](docs/img/corrida.png)
-![Derrapagem com freio de mão](docs/img/derrapagem.png)
+![Car selection menu](docs/img/inicio.png)
+![Night race through streets inspired by Rio](docs/img/corrida.png)
+![Handbrake drift](docs/img/derrapagem.png)
 
-## O que tem
+> The game interface, the code and the documents in `docs/` and `specs/` are in Portuguese.
 
-| Parte | O que faz | Conceito |
+## What is inside
+
+| Part | What it does | Concept |
 |---|---|---|
-| Corrida | ruas de uma cidade inspirada no Rio, 10 carros, 3 voltas, batidas, pódio | threads, estado imutável |
-| Telemetria | cada carro avisa posição e velocidade | fila em memória, Kafka |
-| Classificação | refaz o resultado lendo o histórico | replay |
-| Fiscal | aponta atalhos e velocidades impossíveis | grupos e offsets |
-| Box | pit stop atendido por mecânicos | RabbitMQ, ack, fila de mortas |
-| Simulador | milhares de carros sem tela | carga e medição |
-| Bastidores | painel com o caminho de cada evento | visualização |
+| Race | streets of a city inspired by Rio, 10 cars, 3 laps, collisions, podium | threads, immutable state |
+| Pause | freezes every bot and the race clock | `volatile` flag shared by threads |
+| Telemetry | every car reports its position and speed | in-memory queue, Kafka |
+| Standings | rebuilds the result by reading the history | replay |
+| Referee | flags shortcuts and impossible speeds | consumer groups and offsets |
+| Pit stop | requests handled by mechanics | RabbitMQ, ack, dead letter queue |
+| Simulator | thousands of cars with no screen | load and measurement |
+| Behind the scenes | a panel showing the path of each event | visualization |
 
 ```
 Angular  <── WebSocket ──>  Spring Boot
                                │
-              fila em memória ─┼──> Kafka ──> Classificação
-                               │         └──> Fiscal
-                               └──> RabbitMQ ──> Mecânicos ──> resposta
+              in-memory queue ─┼──> Kafka ──> Standings
+                               │         └──> Referee
+                               └──> RabbitMQ ──> Mechanics ──> reply
 ```
 
-## O que instalar
-- Java 17 ou mais novo e Maven
-- Node 20.19+, 22.12+ ou 24+, com npm
-- Docker com Docker Compose
+**Stack:** Java 17, Spring Boot, Angular, Three.js, Kafka, RabbitMQ and Docker.
 
-## Como rodar
+## Requirements
+- Java 17 or newer, and Maven
+- Node 20.19+, 22.12+ or 24+, with npm
+- Docker with Docker Compose
 
-Use um terminal para cada passo, começando na pasta do projeto.
+## Running
 
-**1. Kafka e RabbitMQ**
+Use one terminal per step, starting from the project folder.
+
+**1. Kafka and RabbitMQ**
 
     docker compose up -d --wait
 
-**2. Back (porta 8080)**
+**2. Back end (port 8080)**
 
     cd backend
     mvn spring-boot:run
 
-**3. Front (porta 4200)**
+**3. Front end (port 4200)**
 
     cd frontend
-    npm install        # só na primeira vez
+    npm install        # first time only
     npm start
 
-**4. Mecânicos do box** (sem eles, o carro espera 10 s e sai com o pneu velho)
+**4. Pit mechanics** (without them, the car waits 10 s and leaves with worn tyres)
 
     cd backend
     mvn -q compile exec:java -Dexec.mainClass=faisca.boxes.Mecanicos
 
-Abra **http://localhost:4200**.
+Open **http://localhost:4200**.
 
-| Tecla | Ação |
+| Key | Action |
 |---|---|
-| ↑ ou W | acelerar |
-| ↓ ou S | frear e dar ré |
-| ← → ou A D | virar |
-| Espaço + direção | freio de mão: derrapa e enche o nitro |
-| Shift ou N | nitro (acelerando) |
-| B | chamar o box (para ao completar a volta) |
+| ← → (in the menu) | choose the car |
+| Enter (in the menu) | start the race |
+| ↑ or W | accelerate |
+| ↓ or S | brake and reverse |
+| ← → or A D | steer |
+| Space + steering | handbrake: drifts and fills the nitro |
+| Shift or N | nitro (while accelerating) |
+| Esc or P | pause: resume, restart, graphics or back to the menu |
+| B | call a pit stop (stop when you complete the lap) |
 
-## Programas opcionais
+**Graphics levels**, in the menu or while paused: *Bonito* (best looking, 60 fps),
+*Leve* (lighter, 60 fps) and *Economia* (30 fps, for a computer that runs hot).
 
-Todos rodam dentro de `backend/`, com `mvn -q compile exec:java -Dexec.mainClass=...`:
+The first visit stores a picture of the menu in the browser, so the next reload shows it
+right away while the 3D city loads behind it.
 
-| Classe | Para quê |
+## Optional programs
+
+They all run inside `backend/`, with `mvn -q compile exec:java -Dexec.mainClass=...`:
+
+| Class | Purpose |
 |---|---|
-| `faisca.classificacao.Classificacao` | classificação lida do Kafka |
-| `faisca.fiscal.Fiscal` | juiz da prova |
-| `faisca.fiscal.Trapaceiro` | envia eventos falsos para o Fiscal pegar |
-| `faisca.simulador.Simulador` | medição de carga; `-Dexec.args=simples` ou `kafka` |
+| `faisca.classificacao.Classificacao` | standings read from Kafka |
+| `faisca.fiscal.Fiscal` | the race referee |
+| `faisca.fiscal.Trapaceiro` | sends fake events for the referee to catch |
+| `faisca.simulador.Simulador` | load measurement; `-Dexec.args=simples` or `kafka` |
 
-Painel do RabbitMQ: http://localhost:15672 (usuário e senha `guest`, só para uso local).
+RabbitMQ dashboard: http://localhost:15672 (user and password `guest`, local use only).
 
-## Testes
+## Tests
 
     cd backend
     mvn test
 
-## Missões de estudo
+## Study missions
 
-| Missão | Faça | Observe e responda |
+| Mission | Do this | Observe and answer |
 |---|---|---|
-| 1. Fila no box | rode os mecânicos com `-Dexec.args="1 0"` | Quantos pedidos esperam? Quantos carros desistem? Por quê? |
-| 2. Fila de mortas | `-Dexec.args="3 100"` | Quantas tentativas cada pedido teve? |
-| 3. Mecânico que some | feche os mecânicos durante uma troca e abra de novo | O que acontece com o pedido sem ack? |
-| 4. Kafka fora | `docker compose stop kafka` durante a corrida | A corrida trava? Veja `/api/telemetria`. |
-| 5. Fiscal atrasado | feche o Fiscal, corra, e abra | De onde ele continua? |
-| 6. Replay | feche e abra a Classificação | Por que o resultado se repete? |
-| 7. Carga | rode o Simulador sem argumento, com `simples` e com `kafka` | Onde cada versão falha? |
+| 1. Pit queue | run the mechanics with `-Dexec.args="1 0"` | How many requests wait? How many cars give up? Why? |
+| 2. Dead letters | `-Dexec.args="3 100"` | How many attempts did each request get? |
+| 3. Vanishing mechanic | close the mechanics during a tyre change and open them again | What happens to the request with no ack? |
+| 4. Kafka down | `docker compose stop kafka` during the race | Does the race freeze? Check `/api/telemetria`. |
+| 5. Late referee | close the referee, race, then open it | Where does it continue from? |
+| 6. Replay | close and open the standings | Why does the result repeat? |
+| 7. Load | run the simulator with no argument, with `simples` and with `kafka` | Where does each version fail? |
 
-Depois da missão 4: `docker compose up -d --wait`.
+After mission 4: `docker compose up -d --wait`.
 
-## Para parar
-Ctrl+C em cada terminal e `docker compose stop`.
+## Stopping
+Ctrl+C in each terminal, then `docker compose stop`.
 
-## Créditos
-Oito carros são desenhos próprios, feitos em código e inspirados no estilo de clássicos;
-o projeto não tem ligação com nenhuma montadora. O Faísca GT e as rodas de todos vêm do
-modelo "Car Concept" (Khronos Group e autores, CC BY 4.0), modificado. As texturas de chão vêm do Poly Haven (CC0). Detalhes em
+## Credits
+Nine cars are original designs, made in code and inspired by the style of classics; the
+project is not affiliated with any car maker. The Faísca GT and the wheels of every car
+come from the "Car Concept" model (Khronos Group and authors, CC BY 4.0), modified. The
+ground textures come from Poly Haven (CC0). Details in
 [`frontend/public/CREDITOS.md`](frontend/public/CREDITOS.md).
 
-## Mais informações
-- [`docs/entrevista.md`](docs/entrevista.md): como explicar o projeto
-- [`docs/guia-de-estudo.md`](docs/guia-de-estudo.md): o passo a passo, com medições
-- [`specs/`](specs/): requisitos, design e tarefas
+## Learn more
+- [`docs/entrevista.md`](docs/entrevista.md): how to explain the project
+- [`docs/guia-de-estudo.md`](docs/guia-de-estudo.md): step by step, with measurements
+- [`specs/`](specs/): requirements, design and tasks

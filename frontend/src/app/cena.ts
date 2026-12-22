@@ -43,14 +43,15 @@ export class Cena {
   private readonly luzesProximas: LuzesProximas;
   private readonly farol = new THREE.SpotLight(0xf2f6ff, 420, 620, 0.5, 0.7, 1.1);
   private readonly composicao: EffectComposer;
+  private readonly brilho = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.3, 0.5, 1);
   private readonly efeitos = new Efeitos(this.cena);
-  miniaturas: string[] = [];
   private modelos!: Modelos;
   private mostrarEstacionados!: (x: number, z: number) => void;
   private escolhido = 0;
-  private nitidez = Math.min(window.devicePixelRatio, 1.25);
+  private nitidez = 1;
   private ritmo = 16;         // média do tempo entre quadros, em ms
   private lentos = 0;
+  limite = 23;                // acima disso, em ms, o quadro é lento
   private antes = 0;
   private rumo?: number;      // para onde a câmera olha
   private abertura = 55;
@@ -60,14 +61,39 @@ export class Cena {
   static async criar(canvas: HTMLCanvasElement, medidas: Medidas): Promise<Cena> {
     const cena = new Cena(canvas, medidas);
     cena.modelos = await carregarModelos();
-    cena.miniaturas = fotografar(cena.modelos);
     cena.mostrarEstacionados = estacionar(cena.cena, cena.modelos, cena.cenario.vagas);
     return cena;
   }
 
+  /**
+   * Pede todos os shaders de uma vez, e a placa de vídeo os compila ao mesmo tempo.
+   * Sem isto, o primeiro quadro pediria um por um, com a tela travada.
+   */
+  async preparar(): Promise<void> {
+    this.renderizador.setRenderTarget(this.composicao.renderTarget1); // o mesmo destino do jogo
+    const pronto = this.renderizador.compileAsync(this.cena, this.camera);
+    this.renderizador.setRenderTarget(null);
+    await pronto;
+
+    // o primeiro desenho dá trabalho para a placa de vídeo; enquanto ela o faz,
+    // o processador monta as latarias, e trocar de carro no menu fica instantâneo
+    this.posicionarVitrine(0);
+    this.renderizador.setRenderTarget(this.composicao.renderTarget1);
+    this.renderizador.render(this.cena, this.camera);
+    this.renderizador.setRenderTarget(null);
+    this.renderizador.getContext().flush();
+    for (const projeto of GARAGEM) {
+      for (const meu of [true, false]) criarCarro(this.modelos, projeto.cor, meu, projeto);
+    }
+  }
+
+  fotografarCarros(): Promise<Blob[]> {
+    return fotografar(this.modelos);
+  }
+
   private constructor(canvas: HTMLCanvasElement, private readonly medidas: Medidas) {
     this.renderizador = new THREE.WebGLRenderer({ canvas });
-    this.renderizador.setPixelRatio(this.nitidez);
+    this.renderizador.debug.checkShaderErrors = false; // conferir cada um trava a tela; ligue se mexer em shader
     this.renderizador.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderizador.toneMappingExposure = 1.05;
     this.renderizador.shadowMap.enabled = true;
@@ -92,7 +118,7 @@ export class Cena {
     const tela = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
     this.composicao = new EffectComposer(this.renderizador, tela);
     this.composicao.addPass(new RenderPass(this.cena, this.camera));
-    this.composicao.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.3, 0.5, 1));
+    this.composicao.addPass(this.brilho);
     this.composicao.addPass(new OutputPass());
   }
 
@@ -131,6 +157,8 @@ export class Cena {
         c.fill();
       }
     });
+    ceu.generateMipmaps = false; // o céu é sempre visto de perto: cópias menores só atrasariam a carga
+    ceu.minFilter = THREE.LinearFilter;
     ceu.mapping = THREE.EquirectangularReflectionMapping;
     this.cena.background = ceu;
     this.cena.fog = new THREE.Fog(0x10172b, 900, 9000);
@@ -175,6 +203,7 @@ export class Cena {
         this.carros.set(foto.numero, carro);
         this.cena.add(carro.grupo);
       }
+      carro.grupo.visible = true;
       const x = foto.x - this.medidas.largura / 2, z = foto.y - this.medidas.altura / 2;
       carro.mover(x, z, foto, passos);
       this.soltarEfeitos(foto, x, z);
@@ -184,6 +213,7 @@ export class Cena {
     const eu = estado.carros.find((foto) => foto.numero === 0);
     if (!eu) return;
     this.seguir(eu, passos);
+    this.brilho.strength = 0.24;
     this.cenario.animar(agoraMs);
     this.composicao.render();
   }
@@ -192,13 +222,30 @@ export class Cena {
   private aliviar(intervalo: number): void {
     if (intervalo > 200) return; // a aba estava escondida
     this.ritmo += (intervalo - this.ritmo) * 0.05;
-    this.lentos = this.ritmo > 23 ? this.lentos + 1 : 0;
+    this.lentos = this.ritmo > this.limite ? this.lentos + 1 : 0;
     if (this.lentos < 60 || this.nitidez <= 0.6) return;
     this.lentos = 0;
     this.nitidez = Math.max(0.6, this.nitidez * 0.85);
     const tamanho = this.renderizador.getSize(new THREE.Vector2());
     this.renderizador.setPixelRatio(this.nitidez);
     this.redimensionar(tamanho.x, tamanho.y);
+  }
+
+  /** Gráficos leves: sem a sombra da lua (fica a mancha embaixo do carro) e com menos nitidez. */
+  ajustar(leve: boolean): void {
+    this.sol.castShadow = !leve;
+    this.nitidez = Math.min(window.devicePixelRatio, 1.25) * (leve ? 0.75 : 1);
+    this.lentos = 0;
+    this.ritmo = 16;
+    this.renderizador.setPixelRatio(this.nitidez);
+  }
+
+  /** Volta para a vitrine: some com os robôs e limpa a rua. */
+  reiniciar(): void {
+    this.carros.forEach((carro, numero) => (carro.grupo.visible = numero === 0));
+    this.efeitos.limpar();
+    this.rumo = undefined;
+    this.escolher(this.escolhido);
   }
 
   private soltarEfeitos(foto: Foto, x: number, z: number): void {
@@ -253,6 +300,13 @@ export class Cena {
 
   /** Tela inicial: a câmera passeia em volta do carro, na avenida da praia. */
   mostrarCarro(tempoMs: number): void {
+    this.posicionarVitrine(tempoMs);
+    this.brilho.strength = 0.12; // de perto, o clarão esconderia o carro
+    this.cenario.animar(tempoMs);
+    this.composicao.render();
+  }
+
+  private posicionarVitrine(tempoMs: number): void {
     const x = -760, z = this.medidas.linha[0].y - this.medidas.altura / 2;
     const carro = this.carros.get(0);
     if (!carro) return;
@@ -262,16 +316,15 @@ export class Cena {
     const giro = 2.75 + Math.sin(tempoMs / 6000) * 0.35;
     this.camera.fov = 50;
     this.camera.updateProjectionMatrix();
-    this.camera.position.set(x + Math.cos(giro) * 56, 13, z + Math.sin(giro) * 56);
+    this.camera.position.set(x + Math.cos(giro) * 53, 13, z + Math.sin(giro) * 53);
     // olhar para baixo do carro o deixa acima da faixa de escolha
-    this.camera.lookAt(x, 5, z);
+    const lado = this.camera.aspect > 1.2 ? 9 : 0; // a ficha ocupa a direita
+    this.camera.lookAt(x + Math.sin(giro) * lado, 1.5, z - Math.cos(giro) * lado);
     this.mostrarEstacionados(x, z);
     this.iluminar(x, z);
-    this.luzesProximas.seguir(x, z);
+    this.luzesProximas.iluminarVitrine(x, z, this.camera.position);
     this.farol.position.set(x + Math.cos(frente) * 14, 9, z + Math.sin(frente) * 14);
     this.farol.target.position.set(x + Math.cos(frente) * 220, -6, z + Math.sin(frente) * 220);
-    this.cenario.animar(tempoMs);
-    this.composicao.render();
   }
 
   redimensionar(largura: number, altura: number): void {

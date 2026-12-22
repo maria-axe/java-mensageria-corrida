@@ -30,4 +30,5 @@ está no histórico do Git.
 
 ## Melhorias para depois
 - [x] Circuito maior com tema do Rio, minimapa e nova interface (C6, C7).
+- [x] Pausa, volta ao menu e níveis de gráficos (C9). Verificar: pausar e ver os robôs parados.
 - [x] Ruas da cidade à noite no lugar da pista, e escolha de carro (C1, C7, C8).

@@ -1,3 +1,4 @@
-@font-face { font-family: Faisca; src: url('/fontes/barlow-600.woff2') format('woff2'); font-weight: 600; }
-@font-face { font-family: Faisca; src: url('/fontes/barlow-800.woff2') format('woff2'); font-weight: 800; }
-body { margin: 0; overflow: hidden; background: #0b0b0a; }
+@font-face { font-family: Larga; src: url('/fontes/encode-sans-expanded-600.woff2') format('woff2'); font-weight: 600; }
+@font-face { font-family: Larga; src: url('/fontes/encode-sans-expanded-800.woff2') format('woff2'); font-weight: 800; }
+@font-face { font-family: Marca; src: url('/fontes/anton-400.woff2') format('woff2'); }
+body { margin: 0; overflow: hidden; background: #060605; }

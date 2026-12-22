@@ -7,6 +7,20 @@ export interface Peca {
 }
 
 const imagens = new THREE.TextureLoader();
+const originais = new Map<string, { copias: THREE.Texture[]; textura: THREE.Texture }>();
+
+/** Cada imagem é aberta e enviada à placa de vídeo uma vez só; as cópias só mudam a repetição. */
+function imagem(arquivo: string): THREE.Texture {
+  let original = originais.get(arquivo);
+  if (!original) {
+    const copias: THREE.Texture[] = [];
+    const textura = imagens.load(arquivo, () => copias.forEach((c) => (c.needsUpdate = true)));
+    originais.set(arquivo, original = { copias, textura });
+  }
+  const copia = original.textura.clone();
+  original.copias.push(copia);
+  return copia;
+}
 
 export function material(cor: number): THREE.MeshLambertMaterial {
   return new THREE.MeshLambertMaterial({ color: cor });
@@ -25,7 +39,7 @@ export function textura(largura: number, altura: number, desenhar: (c: CanvasRen
 /** Material com foto de cor e de relevo, repetidas lado a lado. */
 export function foto(nome: string, cor: number, repetirX: number, repetirY: number, relevo: number) {
   const [map, normalMap] = ['cor', 'relevo'].map((tipo) => {
-    const t = imagens.load(`texturas/${nome}-${tipo}.webp`);
+    const t = imagem(`texturas/${nome}-${tipo}.webp`);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(repetirX, repetirY);
     t.anisotropy = 16;
@@ -37,9 +51,23 @@ export function foto(nome: string, cor: number, repetirX: number, repetirY: numb
   });
 }
 
-/** Muitas peças iguais desenhadas de uma vez só, para a tela não pesar. */
-export function repetir(cena: THREE.Scene, forma: THREE.BufferGeometry, mat: THREE.Material,
-                 pecas: Peca[]): void {
+const BAIRRO = 1300;
+
+/**
+ * Muitas peças iguais desenhadas de uma vez só, para a tela não pesar. Quando somam muitos
+ * triângulos, são separadas por bairro: o que está fora da vista nem é desenhado.
+ */
+export function repetir(cena: THREE.Scene, forma: THREE.BufferGeometry, mat: THREE.Material, pecas: Peca[]): void {
+  const triangulos = (forma.index ?? forma.attributes['position']).count / 3 * pecas.length;
+  const bairros = new Map<string, Peca[]>();
+  for (const p of pecas) {
+    const onde = triangulos < 15000 ? '' : `${Math.floor(p.x / BAIRRO)}:${Math.floor(p.z / BAIRRO)}`;
+    bairros.set(onde, [...(bairros.get(onde) ?? []), p]);
+  }
+  for (const grupo of bairros.values()) repetirGrupo(cena, forma, mat, grupo);
+}
+
+function repetirGrupo(cena: THREE.Scene, forma: THREE.BufferGeometry, mat: THREE.Material, pecas: Peca[]): void {
   const malha = new THREE.InstancedMesh(forma, mat, pecas.length);
   const molde = new THREE.Object3D();
   pecas.forEach((p, i) => {

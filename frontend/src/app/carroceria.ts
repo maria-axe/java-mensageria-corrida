@@ -235,7 +235,7 @@ export class Lapis {
 
 /** Tinta do carro: lê a folha pela frente, pelo lado ou por cima, conforme a direção da superfície. */
 export function pintura(folha: THREE.Texture, f: Forma, cor: number, aceso: boolean): THREE.MeshPhysicalMaterial {
-  const mat = new THREE.MeshPhysicalMaterial({ color: cor, metalness: 0.5, roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.12 });
+  const mat = new THREE.MeshPhysicalMaterial({ color: cor, metalness: 0.5, roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.26 });
   mat.onBeforeCompile = (p) => {
     p.uniforms['folha'] = { value: folha };
     p.uniforms['rodas'] = { value: new THREE.Vector4(f.eixos[0], f.eixos[1], f.raio, f.raio * 1.09) };
@@ -285,6 +285,16 @@ export function porDentro(f: Forma): THREE.BufferGeometry[] {
   formas.push(new THREE.BoxGeometry(f.comprimento - 1, 0.1, f.largura - 0.75).translate(0, f.vao + 0.06, 0));
   formas.push(new THREE.BoxGeometry(f.eixos[0] - f.eixos[1] - f.raio * 2.4, 0.07, f.largura - 0.08).translate((f.eixos[0] + f.eixos[1]) / 2, f.vao + 0.015, 0));
   return formas;
+}
+
+/** Roda para ver de longe: pneu e calota, com umas cem vezes menos triângulos. */
+export function rodaSimples(raio: number): { material: string; forma: THREE.BufferGeometry }[] {
+  const torno = (pontos: number[][], lados: number) =>
+    new THREE.LatheGeometry(pontos.map(([r, z]) => new THREE.Vector2(r * raio, z)), lados).rotateX(Math.PI / 2);
+  return [
+    { material: 'preto', forma: torno([[0.7, -0.1], [0.95, -0.1], [1, -0.07], [1, 0.07], [0.95, 0.1], [0.7, 0.1], [0.66, 0.05]], 18) },
+    { material: 'metal', forma: torno([[0.68, 0.06], [0.6, 0.04], [0.2, 0.05], [0, 0.06]], 10) },
+  ];
 }
 
 /** Roda de borda funda: cinco raios escuros e borda polida. Gira em torno de z, com a face para +z. */

@@ -12,6 +12,11 @@ export class Reproducao {
   private posicao = 0;
   private antes = 0;
 
+  limpar(): void {
+    this.estados.length = 0;
+    this.primeiro = this.posicao = 0;
+  }
+
   receber(estado: Estado): void {
     this.estados.push(estado);
     if (this.estados.length > 30) {

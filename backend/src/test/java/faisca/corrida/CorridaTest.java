@@ -54,6 +54,32 @@ class CorridaTest {
     }
 
     @Test
+    void pausaCongelaOsCarrosEContinuarSoltaDeNovo() throws InterruptedException {
+        try (Corrida corrida = new Corrida(4, 0)) {
+            Thread.sleep(200);
+            corrida.pausar();
+            Thread.sleep(60); // quem já estava no meio de um passo termina
+            var parados = corrida.classificacao();
+            Thread.sleep(200);
+            corrida.moverJogador(new Comandos(true, false, false, false));
+            assertEquals(parados, corrida.classificacao());
+            corrida.continuar();
+            Thread.sleep(200);
+            assertTrue(corrida.classificacao().get(0).percorrido() > parados.get(0).percorrido());
+        }
+    }
+
+    @Test
+    void pausaNaContagemNaoAdiantaALargada() throws InterruptedException {
+        try (Corrida corrida = new Corrida(1, 1_500)) {
+            corrida.pausar();
+            Thread.sleep(1_700);
+            corrida.continuar();
+            assertTrue(corrida.segundosParaLargar() > 0);
+        }
+    }
+
+    @Test
     void robosSoAndamDepoisDaLargada() throws InterruptedException {
         try (Corrida corrida = new Corrida(10, 400)) {
             double antes = corrida.classificacao().get(0).percorrido();

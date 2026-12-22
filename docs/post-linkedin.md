@@ -2,7 +2,7 @@
 
 > Anexe um vídeo curto da corrida com o painel de bastidores aberto.
 
-Para estudar mensageria e concorrência, transformei o assunto em um jogo de corrida. 🏁
+Para estudar mensageria e concorrência, criei o Blackout Run, um jogo de corrida. 🏁
 
 Cada carro é uma fonte de eventos:
 • cada robô pilota em sua própria thread (Java)

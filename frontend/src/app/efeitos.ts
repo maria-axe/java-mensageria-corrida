@@ -66,6 +66,16 @@ export class Efeitos {
     this.marcas.instanceMatrix.needsUpdate = true;
   }
 
+  /** Apaga tudo, para a próxima corrida começar com a rua limpa. */
+  limpar(): void {
+    for (const p of [...this.fumaca, ...this.faiscas]) {
+      p.vida = 0;
+      p.sprite.visible = false;
+    }
+    this.marcas.count = this.proximaMarca = 0;
+    this.ultimas.clear();
+  }
+
   animar(segundos: number): void {
     for (const p of [...this.fumaca, ...this.faiscas]) {
       if (p.vida <= 0) continue;

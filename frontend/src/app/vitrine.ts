@@ -4,11 +4,12 @@ import { Modelos, criarCarro } from './carro';
 import { GARAGEM } from './garagem';
 
 /** Um pequeno estúdio: fotografa cada carro 3D uma vez, para a lista de escolha. */
-export function fotografar(modelos: Modelos): string[] {
+export async function fotografar(modelos: Modelos): Promise<Blob[]> {
   const maquina = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-  maquina.setSize(360, 150, false);
+  maquina.debug.checkShaderErrors = false;
+  maquina.setSize(640, 267, false);
   maquina.toneMapping = THREE.ACESFilmicToneMapping;
-  maquina.toneMappingExposure = 1.25;
+  maquina.toneMappingExposure = 0.95;
   const estudio = new THREE.Scene(), gerador = new THREE.PMREMGenerator(maquina);
   estudio.environment = gerador.fromScene(new RoomEnvironment()).texture;
   const luz = new THREE.DirectionalLight(0xffffff, 2.5);
@@ -18,16 +19,23 @@ export function fotografar(modelos: Modelos): string[] {
   camera.position.set(66, 24, 86);
   camera.lookAt(0, 4.9, 0);
 
-  const fotos = GARAGEM.map((projeto) => {
+  const carros = GARAGEM.map((projeto) => {
     const { grupo } = criarCarro(modelos, projeto.cor, false, projeto);
     grupo.traverse((o) => { // sem os clarões e sombras do chão
       if (o instanceof THREE.Sprite || (o instanceof THREE.Mesh && o.material instanceof THREE.MeshBasicMaterial)) o.visible = false;
     });
     estudio.add(grupo);
-    maquina.render(estudio, camera);
-    estudio.remove(grupo);
-    return maquina.domElement.toDataURL('image/webp', 0.9);
+    return grupo;
   });
+  await maquina.compileAsync(estudio, camera);
+
+  const fotos: Blob[] = [];
+  for (const carro of carros) {
+    for (const outro of carros) outro.visible = outro === carro;
+    maquina.render(estudio, camera);
+    const foto = await new Promise<Blob | null>((pronta) => maquina.domElement.toBlob(pronta, 'image/webp', 0.9));
+    if (foto) fotos.push(foto);
+  }
   gerador.dispose();
   maquina.dispose();
   maquina.forceContextLoss(); // devolve a memória da placa de vídeo

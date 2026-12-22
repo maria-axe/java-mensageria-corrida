@@ -1,4 +1,4 @@
-# Requisitos: Corrida Faísca
+# Requisitos: Blackout Run
 
 Status: **rascunho, aguardando revisão**
 
@@ -17,6 +17,8 @@ para ver na tela. O foco é estudar concorrência, RabbitMQ e Kafka.
 - **C4:** voltas e classificação; quando o primeiro chega, a corrida para e mostra
   o pódio (1º, 2º e 3º).
 - **C8 Batida:** os carros não se atravessam; quem bate atrás perde velocidade.
+- **C9 Pausa:** a pausa congela todos os carros no servidor; dela dá para recomeçar ou
+  voltar ao menu. Sair da janela também pausa.
 - **C5 Box:** o pneu gasta, e o carro precisa parar para um pit stop.
 
 ## Front e back

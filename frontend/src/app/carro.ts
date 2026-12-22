@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { Foto } from './cena';
 import { borrao } from './efeitos';
-import { Detalhe, Folha, Forma, construirForma, pintura as pintar, porDentro, rodaFunda } from './carroceria';
+import { Detalhe, Folha, Forma, construirForma, pintura as pintar, porDentro, rodaFunda, rodaSimples } from './carroceria';
 import { GARAGEM, Projeto } from './garagem';
 import type { Vaga } from './ruas';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -104,7 +104,7 @@ function carroceria(modelos: Modelos, detalhe: Detalhe, projeto: Projeto): Carro
   if (!desmontados.has(modelo)) desmontados.set(modelo, desmontar(modelo));
   const base = desmontados.get(modelo)!;
   const pronta = projeto.forma ? construir(projeto, projeto.forma, base, detalhe) : {
-    ...base, escala: 1, tinta: (cor: number) => new THREE.MeshPhysicalMaterial({ color: cor, metalness: 0.6, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.14 }) };
+    ...base, escala: 1, tinta: (cor: number) => new THREE.MeshPhysicalMaterial({ color: cor, metalness: 0.6, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.26 }) };
   prontos.set(chave, pronta);
   return pronta;
 }
@@ -139,8 +139,8 @@ function construir(projeto: Projeto, f: Forma, base: Desmontado, detalhe: Detalh
     return nova;
   };
   const corpo = juntar([...grupos].flatMap(([material, formas]) => formas.map((forma) => ({ material, forma }))), limpar);
-  if (projeto.rodaFunda) {
-    const face = juntar(rodaFunda(f.raio), limpar);
+  if (projeto.rodaFunda || detalhe === 'baixo') {
+    const face = juntar(detalhe === 'baixo' ? rodaSimples(f.raio) : rodaFunda(f.raio), limpar);
     const outroLado = face.map((p) => ({ material: p.material, forma: p.forma.clone().rotateY(Math.PI) }));
     base = { ...base, rodas: base.rodas.map(({ centro }) => ({ centro: centro.clone().setY(f.raio), partes: centro.z > 0 ? face : outroLado })) };
   }
@@ -160,7 +160,7 @@ export function criarCarro(modelos: Modelos, cor: number, detalhado: boolean, pr
   const corpo = new THREE.Group();
   const { corpo: partes, rodas: partesDaRoda, escala, tinta } = carroceria(modelos, detalhado ? 'alto' : 'medio', projeto);
   const pele = tinta(cor, true);
-  const pintura = new THREE.MeshPhysicalMaterial({ color: cor, metalness: 0.5, roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.12 });
+  const pintura = new THREE.MeshPhysicalMaterial({ color: cor, metalness: 0.5, roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.26 });
   const aro = new THREE.MeshStandardMaterial({ color: projeto.aro, roughness: 0.25, metalness: 0.95 });
   const montar = (lista: Parte[], onde: THREE.Object3D) => {
     for (const { forma, material } of lista) {

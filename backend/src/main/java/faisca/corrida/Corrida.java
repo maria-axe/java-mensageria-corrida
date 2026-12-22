@@ -13,7 +13,9 @@ public class Corrida implements AutoCloseable {
     private static final int PASSO_MS = 16;
     private static final int PASSOS_POR_TELEMETRIA = 6; // cerca de 10 por segundo
 
-    private final long largada;
+    private volatile long largada;
+    private volatile boolean pausada;     // escrita pela thread do WebSocket, lida por todos
+    private long pausouEm;
     private final String prova = java.util.UUID.randomUUID().toString().substring(0, 8);
     private final int voltas;
     private volatile boolean encerrada;   // escrita por quem vence, lida por todos
@@ -54,7 +56,7 @@ public class Corrida implements AutoCloseable {
         int passos = 0;
         try {
             while (!Thread.currentThread().isInterrupted()) {
-                if (segundosParaLargar() == 0 && !encerrada) {
+                if (andando()) {
                     Box atual = box;
                     if (atual == null || !robo.esperandoBox(atual)) {
                         bater(robo);
@@ -103,7 +105,7 @@ public class Corrida implements AutoCloseable {
 
     /** Chamado sempre pela mesma thread (o relógio do servidor). */
     public void moverJogador(Comandos comandos) {
-        if (segundosParaLargar() == 0 && !encerrada) {
+        if (andando()) {
             Box atual = box;
             if (atual == null || !jogador.esperandoBox(atual)) {
                 bater(jogador);
@@ -114,6 +116,28 @@ public class Corrida implements AutoCloseable {
             }
             if (++passosDoJogador % PASSOS_POR_TELEMETRIA == 0) enviarTelemetria(jogador);
         }
+    }
+
+    private boolean andando() {
+        return !pausada && !encerrada && segundosParaLargar() == 0;
+    }
+
+    /** Congela todos os carros. As threads continuam vivas, só param de andar. */
+    public synchronized void pausar() {
+        if (pausada) return;
+        pausouEm = System.currentTimeMillis();
+        pausada = true;
+    }
+
+    /** Volta de onde parou. O tempo parado não conta para a largada. */
+    public synchronized void continuar() {
+        if (!pausada) return;
+        if (largada > pausouEm) largada += System.currentTimeMillis() - pausouEm;
+        pausada = false;
+    }
+
+    public boolean pausada() {
+        return pausada;
     }
 
     /** O primeiro já cruzou a chegada? Então ninguém mais anda. */

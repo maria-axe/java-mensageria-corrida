@@ -68,15 +68,24 @@ export class LuzesProximas {
     cena.add(...this.luzes);
   }
 
-  seguir(x: number, z: number): void {
+  /** Na vitrine a luz é branca, para a cor do carro aparecer como ela é. */
+  iluminarVitrine(x: number, z: number, camera: THREE.Vector3): void {
+    this.seguir(x, z, true);
+    const estudio = this.luzes[this.luzes.length - 1]; // a mais distante vira a luz do fotógrafo
+    estudio.position.set(x + (camera.x - x) * 0.8, 40, z + (camera.z - z) * 0.8);
+    estudio.color.setHex(0xffffff);
+    estudio.intensity = 480;
+  }
+
+  seguir(x: number, z: number, branca = false): void {
     const perto = this.postes
       .map((poste) => ({ poste, longe: Math.hypot(poste.x - x, poste.z - z) }))
       .sort((a, b) => a.longe - b.longe);
     this.luzes.forEach((luz, i) => {
       const { poste, longe } = perto[i];
       luz.position.set(poste.x, 66, poste.z);
-      luz.color.setHex(poste.cor);
-      luz.intensity = 520 * Math.max(0, 1 - longe / 420); // some aos poucos, sem piscar
+      luz.color.setHex(branca ? 0xfff4e6 : poste.cor);
+      luz.intensity = 520 * Math.max(0, 1 - longe / 420) * (branca ? 0.7 : 1); // some aos poucos, sem piscar
     });
   }
 }

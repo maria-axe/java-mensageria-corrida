@@ -64,7 +64,7 @@ final class Competidor {
     /** Chamado pela dona do carro, com a foto de cada um dos outros. */
     void colidir(Foto outro) {
         if (outro.numero() != numero && !outro.noBox()) { // quem está no box não atrapalha
-            carro.colidir(outro.x(), outro.y(), outro.velocidade());
+            carro.colidir(outro.x(), outro.y(), outro.angulo() + outro.deslize(), outro.velocidade());
         }
     }
 
@@ -82,6 +82,7 @@ final class Competidor {
 
     private void publicar() {
         foto.set(new Foto(numero, carro.x(), carro.y(), carro.angulo(), carro.velocidade(),
-                carro.voltas(), carro.percorrido(), chegada, carro.desgaste(), noBox, querBox));
+                carro.voltas(), carro.percorrido(), chegada, carro.desgaste(), noBox, querBox,
+                carro.deslize(), carro.derrapando(), carro.nitro(), carro.nitroLigado(), carro.impacto()));
     }
 }

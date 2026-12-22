@@ -1,26 +1,138 @@
-<canvas #tela></canvas>
-<div class="placar">{{ posicao() }} &middot; Voltas {{ voltas() }}/3 &middot; Velocidade {{ velocidade() }} &middot; Pneu {{ pneu() }}% &middot; B: box</div>
+<canvas #tela [class.capa]="!largou()"></canvas>
+
+@if (!largou()) {
+  <main class="menu">
+    <header>
+      <h1>Corrida <em>Faísca</em></h1>
+      <p>Ruas do Rio</p>
+    </header>
+
+    <section class="projeto">
+      <h2>Projeto de estudo</h2>
+      <p>Uma corrida 3D em que cada carro é uma fonte de eventos.</p>
+      <p class="tecnologias">Java / Spring Boot / Angular / Three.js / Kafka / RabbitMQ / Docker</p>
+    </section>
+
+    <section class="ficha">
+      <small>{{ garagem[carro()].estilo }}</small>
+      <h2>{{ garagem[carro()].nome }}</h2>
+      @if (garagem[carro()].forma; as f) {
+        <dl>
+          <dt>Comprimento</dt><dd>{{ f.comprimento.toFixed(2) }} m</dd>
+          <dt>Largura</dt><dd>{{ f.largura.toFixed(2) }} m</dd>
+          <dt>Entre-eixos</dt><dd>{{ (f.eixos[0] - f.eixos[1]).toFixed(2) }} m</dd>
+        </dl>
+      }
+    </section>
+
+    <footer>
+      <nav class="carros" aria-label="Escolha o carro">
+        <button type="button" class="seta" aria-label="Carro anterior" (click)="trocarCarro(-1)"><svg viewBox="0 0 40 40"><path d="M20 4L6 20L20 36H28L14 20L28 4ZM32 4L18 20L32 36H40L26 20L40 4Z" /></svg></button>
+        @for (opcao of garagem; track opcao.nome) {
+          <button type="button" class="opcao" [class.atual]="$index === carro()" [attr.aria-pressed]="$index === carro()"
+                  (click)="trocarCarro($index - carro())">
+            @if (miniaturas()[$index]; as foto) { <img [src]="foto" alt="" /> }<span>{{ opcao.nome }}</span>
+          </button>
+        }
+        <button type="button" class="seta" aria-label="Próximo carro" (click)="trocarCarro(1)"><svg viewBox="0 0 40 40"><path d="M8 4L22 20L8 36H0L14 20L0 4ZM20 4L34 20L20 36H12L26 20L12 4Z" /></svg></button>
+      </nav>
+      <div class="rodape">
+        <p class="controles">
+          <kbd>← →</kbd> carro <kbd>WASD</kbd> dirigir <kbd>Espaço</kbd> derrapar <kbd>Shift</kbd> nitro <kbd>B</kbd> box
+        </p>
+        <button type="button" class="largar" [disabled]="!pronto()" (click)="largar()"><span>Largar</span><kbd>Enter</kbd></button>
+      </div>
+    </footer>
+  </main>
+} @else {
+  <div class="rapidez" [class.ligada]="nitroLigado()"></div>
+
+  <section class="prova">
+    <div class="colocacao"><strong>{{ colocado() }}</strong><span>/{{ total() }}</span></div>
+    <dl>
+      <dt>Volta</dt><dd>{{ voltaAtual() }}/{{ voltasDaProva() }}</dd>
+      <dt>Tempo</dt><dd>{{ tempo() }}</dd>
+    </dl>
+  </section>
+
+  @if (!painelAberto()) {
+    <ol class="rivais">
+      @for (r of rivais(); track r.numero) {
+        <li [class.eu]="r.numero === 0"><b>{{ r.lugar }}</b><i [style.background]="r.cor"></i><span>{{ r.nome }}</span><small>{{ r.distancia }}</small></li>
+      }
+    </ol>
+  }
+
+  <svg class="relogio" viewBox="0 0 280 280" role="img" [attr.aria-label]="velocidade() + ' km/h, marcha ' + marcha()">
+    <circle class="fundo" cx="140" cy="140" r="122" />
+    <path class="trilho" [attr.d]="arcos.nitro" /><path class="nitro" [class.ligado]="nitroLigado()" [attr.d]="arcos.nitro" pathLength="100" [attr.stroke-dasharray]="nitro() + ' 200'" />
+    <path class="trilho" [attr.d]="arcos.pneu" /><path class="pneu" [class.gasto]="pneu() < 45" [attr.d]="arcos.pneu" pathLength="100" [attr.stroke-dasharray]="pneu() + ' 200'" />
+    <path class="anel" [attr.d]="arcos.anel" /><path class="corte" [attr.d]="arcos.corte" />
+    @for (m of marcas; track $index) {
+      <line [class.forte]="m.numero !== ''" [attr.x1]="m.x1" [attr.y1]="m.y1" [attr.x2]="m.x2" [attr.y2]="m.y2" />
+      <text class="numero" [attr.x]="m.tx" [attr.y]="m.ty">{{ m.numero }}</text>
+    }
+    <g class="agulha" [style.transform]="'rotate(' + (rotacao() * 2.7 - 135) + 'deg)'"><polygon points="137,146 140,46 143,146" /></g>
+    <circle class="miolo" cx="140" cy="140" r="27" [class.trocar]="rotacao() > 90" />
+    <text class="marcha" x="138" y="153">{{ marcha() }}</text>
+    <g class="visor" transform="translate(96 174)">
+      <rect width="88" height="46" rx="4" />
+      @for (casa of visor(); track $index) {
+        <g [attr.transform]="'translate(' + (8 + $index * 26) + ' 7)'">
+          @for (traco of tracos; track $index) { <path [attr.d]="traco" [class.aceso]="casa[$index]" /> }
+        </g>
+      }
+    </g>
+    <text class="legenda" x="139" y="239">km/h</text>
+    <text class="legenda" x="42" y="262">nitro</text>
+    <text class="legenda" x="238" y="262">pneu</text>
+  </svg>
+
+  @if (derrapando()) { <div class="manobra">Derrapagem <small>+ nitro</small></div> }
+
+  <svg class="mapa" viewBox="-1000 -1000 2000 2000" aria-label="Mapa">
+    <defs><clipPath id="redondo"><circle r="930" /></clipPath></defs>
+    <circle class="fundo" r="960" />
+    <g clip-path="url(#redondo)">
+      <g [attr.transform]="giroDoMapa()">
+        <polygon class="borda" [attr.points]="tracado()" /><polygon class="rua" [attr.points]="tracado()" />
+        <rect class="linha" [attr.x]="largada().x - 25" [attr.y]="largada().y - 95" width="50" height="190" />
+        @for (carro of noMapa(); track carro.numero) {
+          <circle [attr.cx]="carro.x" [attr.cy]="carro.y" r="58" [attr.fill]="carro.cor" />
+        }
+      </g>
+    </g>
+    <polygon class="eu" points="0,-130 85,95 0,45 -85,95" />
+    <circle class="aro" r="960" />
+  </svg>
+
+  <button type="button" class="abrir" #abrir (click)="alternarPainel(abrir)">
+    {{ painelAberto() ? 'Fechar bastidores' : 'Bastidores' }}
+  </button>
+}
+
 @if (aviso()) {
   <div class="aviso">{{ aviso() }}</div>
-}
-@if (destaque()) {
-  <div class="destaque">{{ destaque() }}</div>
-}
-@if (podio().length) {
-  <div class="podio">
-    <h1>Fim de corrida</h1>
-    @for (piloto of podio(); track piloto.lugar) {
-      <p><span class="cor" [style.background]="piloto.cor"></span>{{ piloto.lugar }}º {{ piloto.nome }}</p>
-    }
-    <button type="button" (click)="correrDeNovo()">Correr de novo</button>
-  </div>
-}
-@if (avisoBox()) {
+} @else if (avisoBox()) {
   <div class="aviso">{{ avisoBox() }}</div>
 }
-<button type="button" class="abrir" #abrir (click)="alternarPainel(abrir)">
-  {{ painelAberto() ? 'Fechar bastidores' : 'Bastidores' }}
-</button>
+@if (destaque()) {
+  <div class="destaque"><span>{{ destaque() }}</span></div>
+}
+@if (podio().length) {
+  <div class="fim">
+    <section>
+      <small>Fim de corrida</small>
+      <h1>{{ colocado() === 1 ? 'Vitória' : colocado() + 'º lugar' }}</h1>
+      <ol>
+        @for (piloto of podio(); track piloto.lugar) {
+          <li [class.eu]="piloto.numero === 0"><b>{{ piloto.lugar }}</b><i [style.background]="piloto.cor"></i><span>{{ piloto.nome }}</span><small>{{ piloto.distancia }}</small></li>
+        }
+      </ol>
+      <button type="button" class="largar" (click)="correrDeNovo()"><span>Correr de novo</span></button>
+    </section>
+  </div>
+}
 @if (painelAberto()) {
   <aside class="painel">
     <button type="button" #pausa (click)="alternarPausa(pausa)">

@@ -13,14 +13,46 @@ class CarroTest {
     void aceleraAteOLimiteDoAsfalto() {
         Carro carro = new Carro();
         for (int i = 0; i < 60; i++) carro.atualizar(ACELERAR);
-        assertTrue(carro.velocidade() > 3 && carro.velocidade() <= 6);
+        assertTrue(carro.velocidade() > 4 && carro.velocidade() <= Carro.MAXIMA);
     }
 
     @Test
     void gramaDeixaLento() {
+        Carro naGrama = new Carro(-300, 100), noAsfalto = new Carro(-300, 0);
+        for (int i = 0; i < 120; i++) {
+            naGrama.atualizar(ACELERAR);
+            noAsfalto.atualizar(ACELERAR);
+        }
+        assertTrue(naGrama.velocidade() < noAsfalto.velocidade() * 0.7);
+    }
+
+    @Test
+    void nitroPassaDoLimiteEAcaba() {
         Carro carro = new Carro();
-        for (int i = 0; i < 300; i++) carro.atualizar(ACELERAR); // segue reto e sai da pista
-        assertEquals(2, carro.velocidade(), 0.01);
+        for (int i = 0; i < 80; i++) carro.atualizar(ACELERAR);
+        double cheio = carro.nitro();
+        for (int i = 0; i < 90; i++) {
+            carro.atualizar(new Comandos(true, false, false, false, false, true, false));
+        }
+        assertTrue(carro.velocidade() > Carro.MAXIMA);
+        assertTrue(carro.velocidade() <= Carro.MAXIMA_COM_NITRO);
+        assertTrue(carro.nitro() < cheio);
+    }
+
+    @Test
+    void freioDeMaoFazDerraparEOCarroSeRecupera() {
+        Carro carro = new Carro();
+        for (int i = 0; i < 100; i++) carro.atualizar(ACELERAR);
+        double nitro = carro.nitro();
+        for (int i = 0; i < 30; i++) {
+            carro.atualizar(new Comandos(true, false, true, false, true, false, false));
+        }
+        assertTrue(carro.derrapando());
+        assertTrue(Math.abs(carro.deslize()) > 0.3);
+        assertTrue(carro.velocidade() > 4); // desliza, não para
+        assertTrue(carro.nitro() > nitro);
+        for (int i = 0; i < 60; i++) carro.atualizar(ACELERAR);
+        assertTrue(!carro.derrapando() && Math.abs(carro.deslize()) < 0.1);
     }
 
     @Test
@@ -45,10 +77,20 @@ class CarroTest {
         for (int i = 0; i < 60; i++) tras.atualizar(ACELERAR);
         double antes = tras.velocidade(), x = tras.x();
 
-        tras.colidir(x + 10, tras.y(), 0); // alguém parado logo à frente
+        tras.colidir(x + 30, tras.y(), 0, 0); // alguém parado logo à frente
 
         assertTrue(tras.x() < x);
         assertTrue(tras.velocidade() < antes);
+    }
+
+    @Test
+    void aBarreiraSeguraOCarroPertoDaPista() {
+        Carro carro = new Carro();
+        for (int i = 0; i < 1500; i++) {
+            carro.atualizar(new Comandos(true, false, false, i < 40)); // vira e insiste
+            assertTrue(Pista.posicao(carro.x(), carro.y()).distanciaDaLinha()
+                    <= Pista.LARGURA_ASFALTO / 2 + Pista.ESCAPE + 0.5);
+        }
     }
 
     @Test

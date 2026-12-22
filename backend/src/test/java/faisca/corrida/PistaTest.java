@@ -9,7 +9,7 @@ class PistaTest {
     @Test
     void largadaEstaNoAsfaltoEOMeioDoNadaNao() {
         assertTrue(Pista.noAsfalto(Pista.largada().x(), Pista.largada().y()));
-        assertFalse(Pista.noAsfalto(600, 1100));
+        assertFalse(Pista.noAsfalto(2000, 1500));
     }
 
     @Test

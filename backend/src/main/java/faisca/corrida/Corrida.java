@@ -38,7 +38,7 @@ public class Corrida implements AutoCloseable {
             // grid em duas colunas, à frente do jogador
             Carro carro = new Carro(30 + (i / 2) * 60, i % 2 == 0 ? -35 : 35);
             Competidor robo = new Competidor(i + 1, carro);
-            double velocidade = 4.0 + (i % 5) * 0.3;
+            double velocidade = Robo.ritmo(i);
             double faixa = (i % 3 - 1) * 35;
             Thread thread = new Thread(() -> pilotar(robo, velocidade, faixa), "robo-" + (i + 1));
             thread.setDaemon(true);
@@ -58,7 +58,7 @@ public class Corrida implements AutoCloseable {
                     Box atual = box;
                     if (atual == null || !robo.esperandoBox(atual)) {
                         bater(robo);
-                        if (robo.andar(Robo.decidir(robo.foto(), velocidade, faixa), voltas, chegadas)) {
+                        if (robo.andar(Robo.decidir(robo.foto(), velocidade * elastico(robo), faixa), voltas, chegadas)) {
                             encerrada = true;
                         }
                         if (atual != null) {
@@ -72,6 +72,13 @@ public class Corrida implements AutoCloseable {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    // Quem está longe à sua frente alivia, quem ficou para trás aperta: a disputa
+    // continua. É um truque comum em jogos de corrida.
+    private double elastico(Competidor robo) {
+        double vantagem = robo.foto().percorrido() - jogador.foto().percorrido();
+        return 1 - Math.max(-0.15, Math.min(0.12, vantagem / 6_000));
     }
 
     public void usarBox(Box box) {

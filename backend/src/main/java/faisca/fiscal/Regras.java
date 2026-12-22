@@ -9,8 +9,8 @@ import java.util.Map;
 
 /** As regras do Fiscal. Comparam cada evento com o anterior do mesmo carro. */
 public class Regras {
-    private static final double MAXIMA_POR_PASSO = 6.01; // o limite do Carro
-    private static final double MAXIMA_POR_SEGUNDO = 700; // o carro faz uns 375
+    private static final double MAXIMA_POR_PASSO = faisca.corrida.Carro.MAXIMA_COM_NITRO + 0.01;
+    private static final double MAXIMA_POR_SEGUNDO = 1400; // com nitro, o carro faz uns 750
     private static final double FOLGA_DE_ATALHO = 150;
 
     private static final class Carro {
@@ -56,7 +56,7 @@ public class Regras {
             // andar para trás também dá um "ganho" perto de uma volta: não é atalho
             double explicavel = c.andadoFora + FOLGA_DE_ATALHO;
             if (ganho > explicavel && ganho < volta - explicavel) {
-                faltas.add(quem + ": atalho pela grama");
+                faltas.add(quem + ": atalho pela calçada");
             }
         }
         c.fora = fora;

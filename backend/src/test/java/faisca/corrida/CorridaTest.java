@@ -11,7 +11,7 @@ class CorridaTest {
     void todosOsPerfisDeRoboCompletamAProvaSemSairDaPista() {
         AtomicInteger chegadas = new AtomicInteger();
         for (int i = 0; i < 15; i++) {
-            double velocidade = 4.0 + (i % 5) * 0.3, faixa = (i % 3 - 1) * 35;
+            double velocidade = Robo.ritmo(i), faixa = (i % 3 - 1) * 35;
             Competidor c = new Competidor(i + 1, new Carro(30, 0));
             for (int passo = 0; passo < 15_000 && c.foto().chegada() == 0; passo++) {
                 c.andar(Robo.decidir(c.foto(), velocidade, faixa), Corrida.VOLTAS, chegadas);
@@ -33,7 +33,7 @@ class CorridaTest {
             for (int i = 0; i < 10; i++) {
                 Competidor c = robos.get(i);
                 robos.forEach(outro -> c.colidir(outro.foto()));
-                c.andar(Robo.decidir(c.foto(), 4.0 + (i % 5) * 0.3, (i % 3 - 1) * 35),
+                c.andar(Robo.decidir(c.foto(), Robo.ritmo(i), (i % 3 - 1) * 35),
                         Corrida.VOLTAS, chegadas);
             }
         }

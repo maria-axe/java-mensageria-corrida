@@ -87,7 +87,7 @@ O npm falhava com `edgesOut`, contornado com `legacy-peer-deps` no `.npmrc`.
 | distância até um trecho | diz se o carro está no asfalto e quanto já avançou |
 | `BufferGeometry` (Three.js) | monta o asfalto como uma fita de triângulos |
 
-Cortar caminho pela grama não conta: o carro precisa voltar de onde saiu.
+Cortar caminho por fora da rua não conta: o carro precisa voltar de onde saiu.
 Para mudar o traçado, edite `CANTOS` e rode `mvn test`, que confere se os trechos
 não se cruzam.
 
@@ -228,3 +228,46 @@ pedidos atrasados serem atendidos sem efeito.
 
 **Problema encontrado:** o `ng serve` ficou servindo uma versão antiga depois que
 removemos pacotes com ele rodando. Reiniciar resolveu.
+
+### Visual: ruas do Rio à noite
+| Parte | O que faz |
+|---|---|
+| `Pista.CANTOS` | esquinas do percurso, seguindo as quadras da cidade |
+| `Carro.segurarNaBarreira` | o servidor deixa subir na calçada, mas não passar dela |
+| `ruas.ts` | ruas em quadriculado, faixas, semáforos, placas e cavaletes que fecham as transversais |
+| `cidade.ts` | prédios com janelas acesas, lojas, letreiros e postes |
+| `cenario.ts`, `cristo.ts` | calçada, praia, mar, morros e a estátua |
+| `luzes.ts` | a luz dos postes é pintada em uma imagem do chão; só os postes próximos são luzes de verdade |
+| `carroceria.ts` | constrói a lataria por cortes ao longo do carro, ligados por uma pele, e projeta nela faróis, vidros e vincos |
+| `vitrine.ts` | fotografa cada modelo 3D uma vez, para a lista de escolha |
+| `painel.ts` | desenhos do conta-giros e do visor digital |
+| `garagem.ts` | medidas, desenho e peças de cada um dos dez carros |
+
+**Por que fica leve:** peças repetidas (janelas, postes, carros parados) são desenhadas
+de uma vez só, e os robôs usam uma versão mais simples do modelo. Os dez carros dirigem
+igual: a diferença é só visual.
+
+**Problema encontrado:** o jogo esquentava o computador e engasgava. Medindo cada parte,
+vimos 30 milhões de triângulos por quadro, quase todos de 335 carros estacionados.
+
+| Mudança | Resultado |
+|---|---|
+| lataria com três níveis de detalhe; só os estacionados próximos são desenhados | de 30,6 para 2,6 milhões de triângulos |
+| limite de quadros (telas de 165 Hz pediam 165 por segundo) | menos trabalho repetido |
+| `Cena.aliviar` diminui a nitidez se o computador não acompanhar | ajuda máquinas mais fracas |
+
+O tempo de cada quadro caiu de cerca de 35 para 4 ms, no mesmo computador.
+
+### Física em estilo arcade
+| Parte | O que faz |
+|---|---|
+| `Carro` | separa para onde o carro aponta (`angulo`) de para onde ele vai (`vx`, `vy`) |
+| aderência | a cada passo, o pneu tira parte do deslize; o freio de mão reduz essa força |
+| nitro | tem tanque, passa da velocidade máxima e enche mais rápido derrapando |
+| batida | só muda a parte da velocidade em que um carro vai contra o outro |
+| `Robo` | calcula uma vez a velocidade segura de cada trecho, de trás para frente, para saber onde frear |
+| `Corrida.elastico` | robôs atrás apertam e robôs longe à frente aliviam |
+| `reproducao.ts` | desenha entre dois estados do servidor, para o movimento sair liso |
+
+A física roda toda no servidor. O navegador só envia as teclas e desenha. O limite de
+velocidade do Fiscal acompanha o do carro (`Carro.MAXIMA_COM_NITRO`).

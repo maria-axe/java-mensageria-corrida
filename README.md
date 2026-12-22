@@ -4,11 +4,15 @@ Uma corrida 3D no navegador, feita para **estudar concorrência, Kafka e RabbitM
 Você dirige contra 10 robôs, e o que acontece na pista vira mensagens que outros
 programas leem e atendem.
 
+![Escolha do carro](docs/img/inicio.png)
+![Corrida à noite pelas ruas do Rio](docs/img/corrida.png)
+![Derrapagem com freio de mão](docs/img/derrapagem.png)
+
 ## O que tem
 
 | Parte | O que faz | Conceito |
 |---|---|---|
-| Corrida | circuito próprio, 3 voltas, batidas, ré, pódio | threads, estado imutável |
+| Corrida | ruas de uma cidade inspirada no Rio, 10 carros, 3 voltas, batidas, pódio | threads, estado imutável |
 | Telemetria | cada carro avisa posição e velocidade | fila em memória, Kafka |
 | Classificação | refaz o resultado lendo o histórico | replay |
 | Fiscal | aponta atalhos e velocidades impossíveis | grupos e offsets |
@@ -60,6 +64,8 @@ Abra **http://localhost:4200**.
 | ↑ ou W | acelerar |
 | ↓ ou S | frear e dar ré |
 | ← → ou A D | virar |
+| Espaço + direção | freio de mão: derrapa e enche o nitro |
+| Shift ou N | nitro (acelerando) |
 | B | chamar o box (para ao completar a volta) |
 
 ## Programas opcionais
@@ -96,6 +102,12 @@ Depois da missão 4: `docker compose up -d --wait`.
 
 ## Para parar
 Ctrl+C em cada terminal e `docker compose stop`.
+
+## Créditos
+Oito carros são desenhos próprios, feitos em código e inspirados no estilo de clássicos;
+o projeto não tem ligação com nenhuma montadora. O Faísca GT e as rodas de todos vêm do
+modelo "Car Concept" (Khronos Group e autores, CC BY 4.0), modificado. As texturas de chão vêm do Poly Haven (CC0). Detalhes em
+[`frontend/public/CREDITOS.md`](frontend/public/CREDITOS.md).
 
 ## Mais informações
 - [`docs/entrevista.md`](docs/entrevista.md): como explicar o projeto

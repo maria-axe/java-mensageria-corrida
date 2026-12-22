@@ -7,11 +7,11 @@ Uma corrida original, com back em Java (Spring Boot) e front em Angular, em que 
 para ver na tela. O foco é estudar concorrência, RabbitMQ e Kafka.
 
 ## Corrida
-- **C1:** circuito original, desenhado em código, com retas longas, curvas
-  variadas e linha de chegada visível (a oval atual é provisória).
+- **C1:** percurso original por ruas de cidade, desenhado em código, com retas
+  longas e esquinas.
 - **C6:** visual melhor para carros, pista e cenário.
-- **C7 (depois):** circuito maior, com mapa e cenário inspirados em um país (a
-  escolher), e traçado original.
+- **C7:** cidade à noite inspirada no Rio de Janeiro, com minimapa e tela inicial.
+- **C8:** escolher entre dez carros originais, inspirados em clássicos; a diferença é só visual.
 - **C2:** você dirige um carro (acelerar, frear e virar).
 - **C3:** vários carros robôs correm ao mesmo tempo, em quantidade ajustável.
 - **C4:** voltas e classificação; quando o primeiro chega, a corrida para e mostra

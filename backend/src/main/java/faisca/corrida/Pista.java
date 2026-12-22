@@ -4,22 +4,25 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * O circuito: uma linha central fechada. É asfalto tudo o que está a até meia
- * largura dessa linha. Retas ligam os cantos, e cada canto é arredondado.
+ * O percurso pelas ruas da cidade: uma linha central fechada. É rua tudo o que está a
+ * até meia largura dessa linha. Retas ligam as esquinas, e cada esquina é arredondada.
  */
 public final class Pista {
     public static final double LARGURA_ASFALTO = 160;
-    public static final int LARGURA = 2550, ALTURA = 1700;
+    /** Quanto de calçada há entre a rua e os prédios. */
+    public static final double ESCAPE = 45;
+    public static final int LARGURA = 4200, ALTURA = 2600;
 
     public record Ponto(double x, double y) { }
 
     /** Onde um lugar fica em relação à pista. */
     public record Posicao(double distanciaDaLinha, double percurso) { }
 
-    private static final Ponto LARGADA = new Ponto(900, 1400);
+    private static final Ponto LARGADA = new Ponto(1300, 2200);
+    // esquinas da cidade; a avenida de baixo acompanha a praia
     private static final double[][] CANTOS = {
-        {2100, 1400}, {2300, 900}, {2000, 300}, {1500, 300}, {1450, 850},
-        {900, 850}, {700, 300}, {300, 450}, {250, 1400}};
+        {3800, 2200}, {3800, 1250}, {3000, 1250}, {3000, 300}, {1700, 300}, {1700, 1250},
+        {1000, 1250}, {1000, 300}, {300, 300}, {300, 2200}};
 
     private static final List<Ponto> LINHA = desenhar();
     private static final double[] ACUMULADO = new double[LINHA.size() + 1];

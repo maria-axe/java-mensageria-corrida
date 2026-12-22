@@ -29,4 +29,5 @@ está no histórico do Git.
 - [x] T10 Missões de estudo no README.
 
 ## Melhorias para depois
-- [ ] Circuito maior com tema de um país, mapa e minimapa (C6, C7).
+- [x] Circuito maior com tema do Rio, minimapa e nova interface (C6, C7).
+- [x] Ruas da cidade à noite no lugar da pista, e escolha de carro (C1, C7, C8).

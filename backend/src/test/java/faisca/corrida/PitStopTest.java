@@ -19,7 +19,7 @@ class PitStopTest {
         Competidor c = new Competidor(1, new Carro(30, 0));
         AtomicInteger chegadas = new AtomicInteger();
         for (int i = 0; i < 5000 && box.pedido == null; i++) {
-            c.andar(Robo.decidir(c.foto(), 4.5, 0), 3, chegadas);
+            c.andar(Robo.decidir(c.foto(), 7, 0), 3, chegadas);
             c.depoisDeAndar(box, "p", 3, false, esperaMs);
         }
         assertTrue(c.foto().noBox());

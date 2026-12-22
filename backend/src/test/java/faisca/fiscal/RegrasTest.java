@@ -31,10 +31,14 @@ class RegrasTest {
     @Test
     void apontaAtalhoPelaGrama() {
         Regras regras = new Regras();
-        double[][] caminho = {{900, 1400}, {900, 1200}, {900, 1050}, {900, 860}}; // corta da largada até o "U"
+        Pista.Ponto de = Pista.largada();
+        Pista.Ponto ate = Pista.pontoEm(Pista.comprimento() * 0.7); // lá do outro lado
+        int passos = (int) Math.ceil(Math.hypot(ate.x() - de.x(), ate.y() - de.y()) / 200);
         int faltas = 0;
-        for (int i = 0; i < caminho.length; i++) {
-            faltas += regras.analisar(evento(caminho[i][0], caminho[i][1], 2, i * 1000L)).size();
+        for (int i = 0; i <= passos; i++) { // em linha reta, por fora do asfalto
+            double f = (double) i / passos;
+            faltas += regras.analisar(evento(de.x() + (ate.x() - de.x()) * f,
+                    de.y() + (ate.y() - de.y()) * f, 2, i * 1000L)).size();
         }
         assertEquals(1, faltas);
     }

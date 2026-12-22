@@ -9,18 +9,24 @@ está no histórico do Git.
 - [x] Fila em memória (`FilaDeEnvio`).
 
 ## Etapa 1: a corrida
-- [ ] T1 Pista e carro dirigível (C1, C2). Verificar: testes de movimento e uma volta.
-- [ ] T2 Carros robôs em threads (C3, C4). Verificar: correr contra 10 carros.
+- [x] T1 Back em Spring Boot com a pista e o carro (C1, W2). Verificar: testes.
+- [x] T2 Front em Angular e WebSocket (C2, W1, W3). Verificar: dirigir no navegador.
+- [x] T2b Circuito com retas, curvas e chegada, e novo visual (C1, C6).
+  Verificar: testes de pista e volta, e dirigir no navegador.
+- [ ] T3 Carros robôs em threads (C3, C4). Verificar: correr contra 10 carros.
 
 ## Etapa 2: sentir o problema
-- [ ] T3 Telemetria, simulador e versão simples (R1, S1, S2). Verificar: medir.
+- [ ] T4 Telemetria, simulador e versão simples (R1, S1, S2). Verificar: medir.
 
 ## Etapa 3: resolver
-- [ ] T4 Telemetria pela fila em memória (A2). Verificar: medir e comparar.
-- [ ] T5 Classificação no Kafka (R2, A3). Verificar: reiniciar e comparar.
-- [ ] T6 Fiscal no Kafka (R3, A6). Verificar: desligar o Fiscal durante a prova.
-- [ ] T7 Box no RabbitMQ (C5, R4, A1, A4, A5). Verificar: forçar falha e desligar.
+- [ ] T5 Telemetria pela fila em memória (A2). Verificar: medir e comparar.
+- [ ] T6 Classificação no Kafka (R2, A3). Verificar: reiniciar e comparar.
+- [ ] T7 Fiscal no Kafka (R3, A6). Verificar: desligar o Fiscal durante a prova.
+- [ ] T8 Box no RabbitMQ (C5, R4, A1, A4, A5). Verificar: forçar falha e desligar.
 
 ## Etapa 4: mostrar
-- [ ] T8 Painel de bastidores (E1 a E3). Verificar: acompanhar um pit stop.
-- [ ] T9 Missões de estudo no README.
+- [ ] T9 Painel de bastidores (E1 a E3). Verificar: acompanhar um pit stop.
+- [ ] T10 Missões de estudo no README.
+
+## Melhorias para depois
+- [ ] Circuito maior com tema de um país, mapa e minimapa (C6, C7).

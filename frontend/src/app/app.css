@@ -1,0 +1,18 @@
+canvas { display: block; width: 100vw; height: 100vh; }
+.placar, .aviso {
+  position: fixed; left: 16px; padding: 8px 14px; border-radius: 8px;
+  background: rgb(0 0 0 / 60%); color: white; font: bold 18px monospace;
+}
+.placar { top: 16px; }
+.aviso { bottom: 16px; }
+.destaque {
+  position: fixed; top: 30%; width: 100%; text-align: center; color: white;
+  font: bold 56px monospace; text-shadow: 0 3px 8px black;
+}
+.podio {
+  position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  min-width: 320px; padding: 16px 32px 24px; border-radius: 12px; text-align: center;
+  background: rgb(0 0 0 / 80%); color: white; font: bold 24px monospace;
+}
+.cor { display: inline-block; width: 18px; height: 18px; margin-right: 10px; border-radius: 4px; }
+.podio button { font: bold 18px monospace; padding: 10px 18px; border-radius: 8px; cursor: pointer; }

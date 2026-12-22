@@ -3,15 +3,28 @@
 Status: **rascunho, aguardando revisão**
 
 ## Objetivo
-Uma corrida original, em Java, em que cada ferramenta resolve um problema que dá
+Uma corrida original, com back em Java (Spring Boot) e front em Angular, em que cada ferramenta resolve um problema que dá
 para ver na tela. O foco é estudar concorrência, RabbitMQ e Kafka.
 
 ## Corrida
-- **C1:** pista oval vista de cima, desenhada em código.
+- **C1:** circuito original, desenhado em código, com retas longas, curvas
+  variadas e linha de chegada visível (a oval atual é provisória).
+- **C6:** visual melhor para carros, pista e cenário.
+- **C7 (depois):** circuito maior, com mapa e cenário inspirados em um país (a
+  escolher), e traçado original.
 - **C2:** você dirige um carro (acelerar, frear e virar).
 - **C3:** vários carros robôs correm ao mesmo tempo, em quantidade ajustável.
-- **C4:** voltas, classificação e bandeirada.
+- **C4:** voltas e classificação; quando o primeiro chega, a corrida para e mostra
+  o pódio (1º, 2º e 3º).
+- **C8 Batida:** os carros não se atravessam; quem bate atrás perde velocidade.
 - **C5 Box:** o pneu gasta, e o carro precisa parar para um pit stop.
+
+## Front e back
+- **W1:** a corrida aparece no navegador, em 3D (Three.js dentro do Angular), com
+  a câmera atrás do seu carro.
+- **W2:** as regras, os carros e as filas ficam no Java; o navegador só envia
+  comandos e desenha o que recebe.
+- **W3:** front e back conversam por WebSocket.
 
 ## Eventos e mensageria
 - **R1 Telemetria:** cada carro publica posição, velocidade, volta e desgaste.
@@ -42,7 +55,7 @@ para ver na tela. O foco é estudar concorrência, RabbitMQ e Kafka.
 - **A6:** o Fiscal parado não atrasa a Classificação.
 
 ## Fora do escopo
-Multiplayer pela rede, 3D, banco de dados, interface web e deploy.
+Multiplayer pela rede, física em 3D, banco de dados, login e deploy.
 
 ## O que queremos estudar
 | Assunto | Pergunta que o projeto responde | Onde aparece |

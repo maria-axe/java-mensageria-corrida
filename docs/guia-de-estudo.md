@@ -1,4 +1,4 @@
-# Guia de estudo: Faísca e as Engrenagens
+# Guia de estudo: Corrida Faísca
 
 Tudo o que foi feito, com que ferramenta e por quê. Atualizado a cada tarefa.
 
@@ -9,134 +9,109 @@ Tudo o que foi feito, com que ferramenta e por quê. Atualizado a cada tarefa.
 ## Ferramentas
 | Ferramenta | Para que serve aqui |
 |---|---|
-| Java | a linguagem do projeto |
-| Swing (vem com o Java) | janela, teclado, desenho e relógio |
-| Maven | baixar bibliotecas, compilar, testar e rodar (`pom.xml`) |
-| JUnit | testes automáticos |
-| Git | histórico do código |
+| Java e Spring Boot | regras, threads e servidor web |
+| Angular e Three.js | tela em 3D no navegador |
+| Maven e npm | dependências e build |
+| JUnit | testes do Java |
+| Docker Compose | Kafka e RabbitMQ |
 
-Comandos: `mvn test` e `mvn compile exec:java`.
+## Antes da corrida: o que o jogo de plataforma ensinou
+O primeiro protótipo (no histórico do Git) processava os eventos de duas formas.
+Cada linha abaixo é uma medição com jogadores simulados, 20 núcleos, um evento por
+segundo por jogador e 2% de tarefas lentas de 100 ms:
 
-## O que foi feito, tarefa por tarefa
-
-### T1: projeto e janela
-`Main` abre a `Janela` (um `JFrame`) na **thread da tela**: o Swing exige que
-tudo o que mexe na tela rode nela.
-
-### T2: laço do jogo e movimento
-Um `Timer` roda cerca de 60 vezes por segundo: lê comandos, atualiza posições e
-redesenha. A gravidade soma 0,55 à velocidade a cada passo; pular é dar
-velocidade para cima (negativa). A colisão pergunta ao `Mapa` se o novo lugar
-invade um bloco, andando no máximo 1 pixel por vez para não atravessar paredes.
-
-### T3: fases em texto
-`Fase` lê o arquivo caractere por caractere. A câmera desloca o desenho para
-seguir a Faísca.
-
-| Símbolo | Significado |
-|---|---|
-| `#` | pedra |
-| `^` | espinho |
-| `B` | besouro |
-| `M` | plataforma móvel |
-| `*` | engrenagem |
-| `S` | portal de saída |
-| `P` | começo |
-
-### T4: obstáculos e inimigos
-Cada `Besouro` e `Plataforma` é um **objeto** com a própria posição. Ficam em uma
-`List`. A `Partida` decide o que acontece nos encontros: cair sobre o besouro é
-pisão, encostar de lado custa uma vida.
-
-### T5: engrenagens, vidas, pontos e portal
-- `record Item`: classe curta, só para guardar dados.
-- `enum Estado`: opções fechadas (jogando, fim de jogo, vitória).
-- `removeIf`: tira da lista as engrenagens que a Faísca tocou.
-- Engrenagem vale 10, besouro 50. São 3 vidas e 2 fases.
-
-## Ideia central da arquitetura
-O pacote `jogo` tem só regras e não conhece a tela. O pacote `tela` desenha e lê o
-teclado. Por isso os testes rodam sem abrir janela.
-
-## Experimente
-- `FORCA_PULO` e `GRAVIDADE` em `Faisca.java`
-- acrescente `B` ou `*` em uma fase
-
-### T6: eventos, simulador e a versão sem ferramentas
-O jogo agora **avisa** o que acontece, pela interface `Publicador`. O
-`SistemaSimples` faz tudo na hora, um pedido por vez, e quem enviou espera.
-
-| Conceito | Onde | Para que serve |
-|---|---|---|
-| `Thread`, `start`, `join` | `Simulador` | um jogador por thread; esperar todos |
-| `ReentrantLock` com tempo limite | `SistemaSimples` | um por vez, desistindo após 500 ms |
-| `LongAdder`, `LongAccumulator` | `Simulador` | contar com segurança entre threads |
-
-Rodar: `mvn compile exec:java -Dexec.mainClass=faisca.campeonato.Simulador`
-
-**Medição** (20 núcleos; cada jogador envia 1 evento/s, 2% são medalhas de 100 ms,
-10 s por linha):
-
-| Jogadores | Enviados | Perdidos | Espera média | Espera máxima |
+| Jogadores | Sem fila: perdidos | Sem fila: espera média | Com fila: perdidos | Com fila: espera média |
 |---|---|---|---|---|
-| 10 | 100 | 0 | 2 ms | 100 ms |
-| 100 | 971 | 0 | 24 ms | 400 ms |
-| 500 | 4069 | 368 | 232 ms | 575 ms |
-| 1000 | 7114 | 2344 | 409 ms | 595 ms |
+| 10 | 0 | 2 ms | 0 | 0 ms |
+| 100 | 0 | 24 ms | 0 | 0 ms |
+| 500 | 368 | 232 ms | 0 | 0 ms |
+| 1000 | 2344 | 409 ms | 0 | 0 ms |
 
-**Por que falha:** com 500 jogadores chegam cerca de 10 medalhas por segundo, e
-cada uma ocupa o sistema por 100 ms. Ele não sobra para mais nada, mesmo com 20
-núcleos, porque o cadeado só deixa um trabalhar.
+Com 5000 jogadores, a versão com fila terminou com 557 tarefas ainda pendentes: a
+fila adia o trabalho, não aumenta a capacidade.
 
-**No jogo:** ao concluir uma fase, a tela congela por 2 segundos.
-
-### T7: fila em memória e threads
-`FilaDeEnvio` separa quem envia de quem processa (**produtor e consumidor**).
-
-| Conceito | Para que serve |
-|---|---|
-| `ArrayBlockingQueue` | fila com limite; `offer` não espera, `take` espera |
-| `ConcurrentHashMap` | ranking seguro entre threads |
-| 4 threads de ferreiro | a medalha lenta não segura o resto |
-
-**Medição** (mesmas condições da T6, medalha de 100 ms):
-
-| Jogadores | Enviados | Perdidos | Espera média | Forjadas | Na fila ao final |
-|---|---|---|---|---|---|
-| 10 | 98 | 0 | 0 ms | 2 | 0 |
-| 100 | 1000 | 0 | 0 ms | 25 | 0 |
-| 500 | 4992 | 0 | 0 ms | 117 | 0 |
-| 1000 | 9957 | 0 | 0 ms | 204 | 0 |
-| 5000 | 49157 | 0 | 0 ms | 431 | 557 |
-
-**O que a fila não resolve** (motivo para as próximas etapas):
-- o que está na fila some se o programa fechar: **RabbitMQ** guarda em disco;
-- só o próprio programa usa a fila: RabbitMQ permite ferreiros em outras máquinas;
-- o ranking some ao fechar e ninguém mais lê os eventos: **Kafka** guarda o histórico.
-
-### T8: ambiente com Docker Compose
-O `docker-compose.yml` descreve o RabbitMQ e o Kafka.
-
-| Termo | O que é |
-|---|---|
-| imagem | o "molde" do servidor, já instalado |
-| container | a imagem rodando, isolada do seu sistema |
-| porta | por onde os programas conversam com o container |
-| volume | onde os dados ficam guardados quando o container é recriado |
-| healthcheck | teste que diz se o servidor já está pronto |
-
+## Docker Compose
 | Comando | O que faz |
 |---|---|
-| `docker compose up -d --wait` | sobe e espera ficar pronto |
+| `docker compose up -d --wait` | sobe o Kafka e o RabbitMQ |
 | `docker compose ps` | mostra o estado |
-| `docker compose logs kafka` | mostra as mensagens do servidor |
 | `docker compose stop` | para, mantendo tudo |
-| `docker compose down` | remove os containers; os volumes ficam |
-| `docker compose down -v` | remove também os dados |
+| `docker compose down -v` | remove containers e dados |
 
 Painel do RabbitMQ: http://localhost:15672 (guest / guest).
 
-## A seguir
-Mudança de tema: o jogo passa a ser uma **corrida**, em que os adversários aparecem
-na tela e cada ferramenta tem um motivo visível. O que está acima registra o que
-foi aprendido com o jogo de plataforma. Veja `specs/`.
+## Corrida
+
+### T1: pista e carro
+| Conceito | Para que serve |
+|---|---|
+| `Math.cos` e `Math.sin` | direção e velocidade viram movimento |
+| equação da elipse | saber se o carro está no asfalto |
+| `Math.atan2` | posição do carro em volta do centro, para contar voltas |
+| `Graphics2D.rotate` | desenhar o carro virado |
+
+As regras ficam em `corrida` e o desenho em `tela`, como antes.
+
+### Nova T1: back em Spring Boot
+O código Java fica em `backend/` e o front em `frontend/`.
+
+| Conceito | Para que serve |
+|---|---|
+| Spring Boot | sobe um servidor web com pouca configuração |
+| `@RestController` | classe que responde a pedidos do navegador |
+| `@GetMapping("/api/pista")` | endereço que devolve as medidas da pista em JSON |
+
+As regras (`corrida`) não sabem que existe Spring, e os testes rodam sem servidor.
+
+### T2: front em Angular, 3D e WebSocket
+| Conceito | Para que serve |
+|---|---|
+| Angular | organiza o front em componentes |
+| `signal` | um valor que, ao mudar, atualiza só o texto que o usa |
+| Three.js | desenha em 3D: cena, câmera, luz e objetos |
+| WebSocket | conexão aberta: o navegador manda teclas, o Java manda posições |
+| `proxy.conf.json` | faz o front (porta 4200) encontrar o back (porta 8080) |
+| `ScheduledExecutorService` | relógio do Java que move os carros a cada 16 ms |
+| `volatile` | garante que uma thread veja o comando escrito por outra |
+
+O 3D é só visual: o Java calcula num plano, e o front coloca o plano no chão.
+
+**Problemas encontrados:** o Angular 22 pede um Node mais novo, então usamos o 21.
+O npm falhava com `edgesOut`, contornado com `legacy-peer-deps` no `.npmrc`.
+
+### T2b: circuito
+| Conceito | Para que serve |
+|---|---|
+| linha central fechada | define o traçado em um lugar só (`Pista.java`) |
+| curva de Bézier | arredonda os cantos, deixando as retas retas |
+| distância até um trecho | diz se o carro está no asfalto e quanto já avançou |
+| `BufferGeometry` (Three.js) | monta o asfalto como uma fita de triângulos |
+
+Cortar caminho pela grama não conta: o carro precisa voltar de onde saiu.
+Para mudar o traçado, edite `CANTOS` e rode `mvn test`, que confere se os trechos
+não se cruzam.
+
+### T3: carros robôs em threads
+| Conceito | Onde | Para que serve |
+|---|---|---|
+| uma `Thread` por robô | `Corrida` | cada carro decide e anda por conta própria |
+| `record Foto` imutável | `Foto` | passar o estado entre threads sem risco |
+| `AtomicReference` | `Competidor` | trocar a foto de uma vez, nunca pela metade |
+| `AtomicInteger` | `Corrida` | ordem de chegada sem repetir lugar |
+| `interrupt` | `Corrida.close` | encerrar as threads quando o navegador sai |
+
+**Regra usada:** cada carro tem um único dono (uma thread que o altera); os outros
+só leem a foto. A classificação copia as fotos antes de ordenar, porque os valores
+continuam mudando.
+
+**Problema encontrado:** o front desenhava a cada mensagem. Se o desenho atrasa,
+as mensagens se acumulam. Agora ele guarda só a mais recente e desenha no ritmo do
+navegador (`requestAnimationFrame`): o consumidor descarta o que já envelheceu.
+
+Ainda não há colisão entre os carros.
+
+### Ré, pódio e batidas
+- **Fim da prova:** quem vence grava um `volatile boolean` e todas as threads param.
+  A foto do vencedor é publicada **antes** do aviso, para o pódio nunca sair sem ele.
+- **Batida:** cada thread lê as fotos dos outros e altera só o próprio carro. Sem
+  cadeado, porque ninguém escreve no que é dos outros.

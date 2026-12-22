@@ -3,6 +3,18 @@
 ## A ideia em uma frase
 Os carros **avisam** o que está acontecendo, e outros programas **reagem**.
 
+## Front e back
+```mermaid
+flowchart LR
+    A[Angular: Canvas e teclado] -->|comandos| S[Spring Boot]
+    S -->|posição dos carros| A
+```
+O Java é o dono da corrida: calcula o movimento e envia o estado para o navegador
+por WebSocket. Assim as regras existem em um lugar só.
+
+O Canvas é desenhado fora da detecção de mudanças do Angular, para a animação não
+fazer o framework revisar a tela inteira a cada quadro.
+
 ## Visão geral
 ```mermaid
 flowchart LR
@@ -36,7 +48,7 @@ um `AtomicReference`), e a tela só lê a foto.
 | Pacote | Responsabilidade | Depende de |
 |---|---|---|
 | `corrida` | pista, carros e regras | `eventos` |
-| `tela` | desenho e teclado | `corrida` |
+| `web` | WebSocket: recebe comandos e envia o estado | `corrida` |
 | `eventos` | o que é um evento e a interface de publicação | nada |
 | `mensageria` | fila em memória, Kafka e RabbitMQ | `eventos` |
 | `classificacao`, `fiscal`, `boxes` | programas consumidores | `eventos` |
@@ -52,9 +64,14 @@ um `AtomicReference`), e a tela só lê a foto.
 | Um canal RabbitMQ por thread | canais não devem ser divididos | segurança entre threads |
 
 ## Base técnica
-Java 17 ou mais novo, Maven, JUnit, Swing e Docker Compose.
+| Parte | Ferramentas |
+|---|---|
+| `backend/` | Java 17 ou mais novo, Spring Boot, Maven, JUnit |
+| `frontend/` | Angular 21, TypeScript, Three.js (3D em um Canvas) |
+| servidores | Docker Compose |
 
 ## Glossário
+- **WebSocket:** conexão que fica aberta para os dois lados enviarem mensagens.
 - **Telemetria:** dados que o carro envia sem parar.
 - **Thread:** uma linha de execução.
 - **Ack:** a confirmação "terminei".

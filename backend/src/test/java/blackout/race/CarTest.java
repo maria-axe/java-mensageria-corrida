@@ -11,14 +11,14 @@ class CarTest {
 
     @Test
     void acceleratesUpToTheAsphaltLimit() {
-        Car car = new Car();
+        Car car = new Car(Track.SHORE, 0, 0);
         for (int i = 0; i < 60; i++) car.refresh(ACCELERATE);
         assertTrue(car.speed() > 4 && car.speed() <= Car.TOP_SPEED);
     }
 
     @Test
     void leavingTheRoadSlowsTheCar() {
-        Car offRoad = new Car(-300, 100), onAsphalt = new Car(-300, 0);
+        Car offRoad = new Car(Track.SHORE, -300, 100), onAsphalt = new Car(Track.SHORE, -300, 0);
         for (int i = 0; i < 120; i++) {
             offRoad.refresh(ACCELERATE);
             onAsphalt.refresh(ACCELERATE);
@@ -28,7 +28,7 @@ class CarTest {
 
     @Test
     void nitroExceedsTheLimitAndRunsOut() {
-        Car car = new Car();
+        Car car = new Car(Track.SHORE, 0, 0);
         for (int i = 0; i < 80; i++) car.refresh(ACCELERATE);
         double full = car.nitro();
         for (int i = 0; i < 90; i++) {
@@ -41,7 +41,7 @@ class CarTest {
 
     @Test
     void theHandbrakeDriftsAndTheCarRecovers() {
-        Car car = new Car();
+        Car car = new Car(Track.SHORE, 0, 0);
         for (int i = 0; i < 100; i++) car.refresh(ACCELERATE);
         double nitro = car.nitro();
         for (int i = 0; i < 30; i++) {
@@ -57,14 +57,14 @@ class CarTest {
 
     @Test
     void aStoppedCarDoesNotTurn() {
-        Car car = new Car();
+        Car car = new Car(Track.SHORE, 0, 0);
         car.refresh(TURN);
         assertEquals(0, car.angle());
     }
 
     @Test
     void holdingTheBrakeEngagesReverse() {
-        Car car = new Car();
+        Car car = new Car(Track.SHORE, 0, 0);
         double start = car.x();
         for (int i = 0; i < 60; i++) car.refresh(new Controls(false, true, false, false));
         assertEquals(-2, car.speed(), 0.01);
@@ -73,7 +73,7 @@ class CarTest {
 
     @Test
     void touchingCarsMoveApartAndTheRearOneSlowsDown() {
-        Car back = new Car();
+        Car back = new Car(Track.SHORE, 0, 0);
         for (int i = 0; i < 60; i++) back.refresh(ACCELERATE);
         double before = back.speed(), x = back.x();
 
@@ -85,26 +85,26 @@ class CarTest {
 
     @Test
     void theBarrierKeepsTheCarNearTheTrack() {
-        Car car = new Car();
+        Car car = new Car(Track.SHORE, 0, 0);
         for (int i = 0; i < 1500; i++) {
             car.refresh(new Controls(true, false, false, i < 40)); // turns and keeps pushing
-            assertTrue(Track.position(car.x(), car.y()).distanceToLine()
+            assertTrue(Track.SHORE.position(car.x(), car.y()).distanceToLine()
                     <= Track.ASPHALT_WIDTH / 2 + Track.RUNOFF + 0.5);
         }
     }
 
     @Test
     void completesALap() {
-        Car car = new Car();
+        Car car = new Car(Track.SHORE, 0, 0);
         for (int i = 0; i < 5000 && car.laps() == 0; i++) {
             // simple driver: aims at a point slightly ahead on the centre line
-            double here = Track.position(car.x(), car.y()).progress();
-            Track.Point target = Track.pointAt(here + 90);
+            double here = Track.SHORE.position(car.x(), car.y()).progress();
+            Track.Point target = Track.SHORE.pointAt(here + 90);
             double error = Math.IEEEremainder(
                     Math.atan2(target.y() - car.y(), target.x() - car.x()) - car.angle(),
                     2 * Math.PI);
             car.refresh(new Controls(car.speed() < 4, false, error < -0.03, error > 0.03));
-            assertTrue(Track.onAsphalt(car.x(), car.y()));
+            assertTrue(Track.SHORE.onAsphalt(car.x(), car.y()));
         }
         assertEquals(1, car.laps());
     }

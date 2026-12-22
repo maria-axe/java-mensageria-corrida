@@ -16,7 +16,7 @@ class RulesTest {
     void drivingOnTheTrackIsNotAFoul() {
         Rules rules = new Rules();
         for (int i = 0; i < 20; i++) {
-            Track.Point p = Track.pointAt(i * 36);
+            Track.Point p = Track.SHORE.pointAt(i * 36);
             assertTrue(rules.analyze(event(p.x(), p.y(), 6, i * 96)).isEmpty());
         }
     }
@@ -31,8 +31,8 @@ class RulesTest {
     @Test
     void flagsShortcutsOffTheRoad() {
         Rules rules = new Rules();
-        Track.Point from = Track.startLine();
-        Track.Point until = Track.pointAt(Track.length() * 0.7); // far on the other side
+        Track.Point from = Track.SHORE.startLine();
+        Track.Point until = Track.SHORE.pointAt(Track.SHORE.length() * 0.7); // far on the other side
         int steps = (int) Math.ceil(Math.hypot(until.x() - from.x(), until.y() - from.y()) / 200);
         int fouls = 0;
         for (int i = 0; i <= steps; i++) { // in a straight line, off the asphalt
@@ -41,5 +41,15 @@ class RulesTest {
                     from.y() + (until.y() - from.y()) * f, 2, i * 1000L)).size();
         }
         assertEquals(1, fouls);
+    }
+
+    @Test
+    void eachRaceIsJudgedOnItsOwnTrack() {
+        Rules rules = new Rules();
+        for (int i = 0; i < 100; i++) {
+            Track.Point p = Track.UPTOWN.pointAt(i * 36);
+            Event event = new Event(Event.Kind.TELEMETRY, "u", 1, p.x(), p.y(), 6, 0, 0, i * 96, 1);
+            assertTrue(rules.analyze(Event.fromText(event.toText())).isEmpty());
+        }
     }
 }

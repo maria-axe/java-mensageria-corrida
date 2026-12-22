@@ -5,7 +5,7 @@ import { Sheet, BodyShape, Pencil, Line, valueAt } from './car-body';
 // The cars of the game. They are our own designs, inspired by the style of well-known classics,
 // with no brand names, logos or files. All of them handle the same.
 
-type Kind = 'paintwork' | 'detail' | 'metal' | 'headlight' | 'brakeLight' | 'black';
+export type Kind = 'paintwork' | 'detail' | 'metal' | 'headlight' | 'brakeLight' | 'black';
 export interface Extra { shape: THREE.BufferGeometry; material: Kind }
 
 /** What gives each engine its voice. "rough": 0 = even firing, 1 = gallops like an old V8. */
@@ -55,7 +55,7 @@ function exhausts(f: BodyShape, y: number, zs: number[], radius = 0.045): Extra[
     { material: 'black', shape: new THREE.CircleGeometry(radius * 0.95, 18).rotateY(-Math.PI / 2).translate(x - 0.07, y, l * z) }]));
 }
 
-function mirrors(f: BodyShape, x: number, material: Kind = 'paintwork'): Extra[] {
+export function mirrors(f: BodyShape, x: number, material: Kind = 'paintwork'): Extra[] {
   const y = valueAt(f.hood, x) + 0.1;
   return onBothSides((l) => [
     { material, shape: new THREE.SphereGeometry(0.1, 18, 12).scale(0.6, 0.62, 1).translate(x, y, l * (f.cabin + 0.13)) },
@@ -107,7 +107,7 @@ const wheelArch = (l: Pencil, f: BodyShape) => f.axles.forEach((x) => l.line(CHR
   Array.from({ length: 25 }, (_, i) => (i / 24) * Math.PI).flatMap((a) => [x + Math.cos(a) * f.radius * 1.13, f.radius + Math.sin(a) * f.radius * 1.13])));
 
 /** Windows seen from above and licence plate: the same on all, only the positions change. */
-function windows(p: Sheet, windscreen: [number, number], rearWindow: [number, number], base: number, topY: number, glass: string = GLASS): void {
+export function windows(p: Sheet, windscreen: [number, number], rearWindow: [number, number], base: number, topY: number, glass: string = GLASS): void {
   p.above((l) => {
     const [a, b] = windscreen, [c, d] = rearWindow;
     l.shape(glass, [a, -0.2, b, -0.2, b, base, a, topY], 0.05);
@@ -115,7 +115,7 @@ function windows(p: Sheet, windscreen: [number, number], rearWindow: [number, nu
   });
 }
 /** Side window with frame and pillars. */
-function pane(l: Pencil, points: number[], poles: number[][] = [], glass: string = GLASS): void {
+export function pane(l: Pencil, points: number[], poles: number[][] = [], glass: string = GLASS): void {
   l.shape(glass, points, 0.03);
   for (const c of poles) l.line(BLACK, 0.045, c);
 }

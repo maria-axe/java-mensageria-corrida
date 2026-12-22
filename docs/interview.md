@@ -56,6 +56,24 @@ once": the request may be done again, and the race ignores a reply nobody is wai
 Each car has a single owner. The others only read immutable snapshots. For the finishing
 order I use `AtomicInteger`; for the end of the race, `volatile`.
 
+**The player can enter and leave races at any time. Where is the lock?**
+There is none. The WebSocket thread puts orders in a concurrent queue, and only the clock
+thread changes the session. One owner per piece of state is simpler than locking.
+
+**What happened to stored events when you added a second track?**
+I added a field at the end, with a default for events that do not have it. Update the readers
+first, then the writers, because an old reader would judge the new race on the wrong track.
+
+**Why does the traffic not have one thread per vehicle, like the bots?**
+Each vehicle does very little work, so the cost of the threads would be larger than the work.
+One thread moves all 240 in about 0.5 ms per step, with no locks.
+
+**Tell me about a hard bug.**
+The simulated traffic stopped completely after some minutes, but only in some runs. Vehicles
+checked for free room after a crossing, and others took it before they arrived: check, then
+act. They ended up waiting for each other in a circle, a deadlock. I made them reserve the
+room before entering, and tested with the exact runs that used to jam.
+
 **Did the in-memory queue improve performance?**
 It removed the sender's wait, but did not increase capacity. With the simulated slow
 system and 500 cars, about 9 thousand events were stored in 10 s with or without the

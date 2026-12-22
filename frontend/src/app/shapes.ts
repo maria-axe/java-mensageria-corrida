@@ -57,17 +57,19 @@ const DISTRICT = 1300;
  * Many equal pieces drawn in one go, to keep the screen light. When they add up to many
  * triangles, they are split by district: what is out of sight is not even drawn.
  */
-export function repeatPieces(scene: THREE.Scene, shape: THREE.BufferGeometry, mat: THREE.Material, pieces: Piece[]): void {
+export function repeatPieces(scene: THREE.Object3D, shape: THREE.BufferGeometry, mat: THREE.Material, pieces: Piece[]): void {
   const triangles = (shape.index ?? shape.attributes['position']).count / 3 * pieces.length;
   const districts = new Map<string, Piece[]>();
   for (const p of pieces) {
     const where = triangles < 15000 ? '' : `${Math.floor(p.x / DISTRICT)}:${Math.floor(p.z / DISTRICT)}`;
-    districts.set(where, [...(districts.get(where) ?? []), p]);
+    const group = districts.get(where);
+    if (group) group.push(p);
+    else districts.set(where, [p]);
   }
   for (const group of districts.values()) repeatGroup(scene, shape, mat, group);
 }
 
-function repeatGroup(scene: THREE.Scene, shape: THREE.BufferGeometry, mat: THREE.Material, pieces: Piece[]): void {
+function repeatGroup(scene: THREE.Object3D, shape: THREE.BufferGeometry, mat: THREE.Material, pieces: Piece[]): void {
   const mesh = new THREE.InstancedMesh(shape, mat, pieces.length);
   const template = new THREE.Object3D();
   pieces.forEach((p, i) => {
@@ -89,12 +91,16 @@ export function seededRandom(i: number): number {
   return x - Math.floor(x);
 }
 
-export function distance(p: THREE.Vector2, points: THREE.Vector2[]): number {
+/** From a point to the closest of the race routes. Called hundreds of thousands of times: only plain numbers. */
+export function distance(p: { x: number; y: number }, routes: THREE.Vector2[][]): number {
   let smallest = Infinity;
-  points.forEach((a, i) => {
-    const ab = points[(i + 1) % points.length].clone().sub(a);
-    const t = Math.max(0, Math.min(1, p.clone().sub(a).dot(ab) / (ab.lengthSq() || 1)));
-    smallest = Math.min(smallest, p.distanceTo(a.clone().addScaledVector(ab, t)));
-  });
-  return smallest;
+  for (const points of routes) {
+    for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+      const a = points[j], dx = points[i].x - a.x, dy = points[i].y - a.y;
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+      const ex = p.x - a.x - dx * t, ey = p.y - a.y - dy * t;
+      smallest = Math.min(smallest, ex * ex + ey * ey);
+    }
+  }
+  return Math.sqrt(smallest);
 }

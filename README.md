@@ -1,10 +1,13 @@
 # Blackout Run
 
-A 3D street race in the browser, built to **study concurrency, Kafka and RabbitMQ**.
-You drive against 10 bots, and everything that happens on the road becomes messages
-that other programs read and handle.
+An open-world 3D street racing game in the browser, built to **study concurrency, Kafka and RabbitMQ**.
+You drive freely around the city, find a race point and race against 10 bots. Everything
+that happens in a race becomes messages that other programs read and handle.
 
 ![Car selection menu](docs/img/menu.png)
+![Free roam, with a race point ahead](docs/img/city.png)
+![City traffic, with a police patrol coming the other way](docs/img/traffic.png)
+![City map with the route to a race](docs/img/map.png)
 ![Night race through streets inspired by Rio](docs/img/race.png)
 ![Handbrake drift](docs/img/drift.png)
 ![Backstage panel during a pit stop](docs/img/backstage.png)
@@ -13,7 +16,9 @@ that other programs read and handle.
 
 | Part | What it does | Concept |
 |---|---|---|
-| Race | streets of a city inspired by Rio, 10 cars, 3 laps, collisions, podium | threads, immutable state |
+| Open city | free roam, race points on the street and on the map, a route to follow | queue of orders, one owner thread |
+| Traffic | 240 cars, taxis, buses and police patrols that obey traffic lights and give way | one thread moving many simple things |
+| Races | Shore Circuit and Uptown Circuit: 10 bots, 3 laps, collisions, podium | threads, immutable state |
 | Sound | engines, nitro, tyres, collisions and sea made in code; five rock songs | Web Audio API |
 | Pause | freezes every bot and the race clock | `volatile` flag shared by threads |
 | Telemetry | every car reports its position and speed | in-memory queue, Kafka |
@@ -64,18 +69,28 @@ Use one terminal per step, starting from the project folder.
 
 Open **http://localhost:4200**.
 
+## Playing
+
+1. Choose a car and press Enter: you are in the city, free to go anywhere. There is traffic:
+   it stops behind you, honks if you block the way, and gets pushed if you hit it.
+2. Look for the beams of light, or press **M** and click a race to see the way there.
+3. Inside the ring, press Enter to race. Barricades close the side streets and the
+   traffic leaves.
+4. At the end, race again or go back to the city, from the place where you stopped.
+
 | Key | Action |
 |---|---|
 | ← → (in the menu) | choose the car |
-| Enter (in the menu) | start the race |
+| Enter | go out into the city (menu); start the race (at a race point) |
+| M | city map, in free roam; the flashing dots are police patrols |
 | ↑ or W | accelerate |
 | ↓ or S | brake and reverse |
 | ← → or A D | steer |
 | Space + steering | handbrake: drifts and fills the nitro |
 | Shift or N | nitro (while accelerating) |
 | T | next song |
-| Esc or P | pause: resume, restart, volumes, graphics or back to the menu |
-| B | call a pit stop (stop when you complete the lap) |
+| Esc or P | pause: resume, restart or leave the race, volumes, graphics or back to the menu |
+| B | call a pit stop, in a race (stop when you complete the lap) |
 
 **Graphics levels**, in the menu or while paused: *High* (best looking, 60 fps),
 *Light* (lighter, 60 fps) and *Saver* (30 fps, for a computer that runs hot).

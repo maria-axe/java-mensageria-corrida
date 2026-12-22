@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { TrafficLights } from './traffic-lights';
 import { createCity, createLampposts } from './city';
 import type { Measures } from './scene';
 import { createStatue } from './statue';
@@ -9,29 +10,37 @@ import { CURB, Streets, ParkingSpot } from './streets';
 
 // A night inspired by Rio de Janeiro, with photographic textures (credits in public/CREDITS.md).
 
-export interface Scenery { animate(timeMs: number): void; lampposts: Lamppost[]; parkingSpots: ParkingSpot[] }
+export interface Scenery {
+  animate(timeMs: number): void;
+  /** Closes the side streets around a race (its position in the list), or opens the whole city (-1). */
+  closeStreets(race: number): void;
+  lights: TrafficLights;
+  patrols: ParkingSpot[];
+  lampposts: Lamppost[]; parkingSpots: ParkingSpot[];
+}
 
 export function createScenery(scene: THREE.Scene, m: Measures): Scenery {
   const half = m.asphaltWidth / 2;
-  const points = m.line.map((p) => new THREE.Vector2(p.x - m.width / 2, p.y - m.height / 2));
-  const beach = Math.max(...points.map((p) => p.y)) + half; // the lower edge of the track
+  const routes = m.races.map((race) => race.line.map((p) => new THREE.Vector2(p.x - m.width / 2, p.y - m.height / 2)));
+  const beach = Math.max(...routes.flat().map((p) => p.y)) + half; // the lower edge of the shore avenue
 
   ground(scene, sidewalk(62, 31), 16000, 8000, 0, beach - 3870, -1.2);
   promenade(scene, beach + 70);
   ground(scene, photo('sand', 0xfff0d0, 90, 1.5, 1), 16000, 260, 0, beach + 260, -2); // sand
   const waves = sea(scene, beach);
 
-  asphalt(scene, points, half);
-  curbStones(scene, points, half, beach);
-  const streets = new Streets(points, half, beach, m.width, m.height);
+  for (const points of routes) asphalt(scene, points, half);
+  const streets = new Streets(routes, half, beach, m);
   const blink = streets.build(scene);
-  const lampposts = createLampposts(scene, points, half, beach, streets);
-  createCity(scene, points, half, beach, streets);
+  curbStones(scene, routes, half, beach, streets);
+  const lampposts = createLampposts(scene, routes, half, beach, streets);
+  createCity(scene, routes, half, beach, streets);
   palmTrees(scene, beach);
-  trees(scene, points, half, beach, streets);
+  trees(scene, routes, half, beach, streets);
   hills(scene, beach);
   boats(scene, beach);
-  return { lampposts, parkingSpots: streets.parkingSpots, animate(timeMs) { waves(timeMs); blink(timeMs); } };
+  return { lampposts, parkingSpots: streets.parkingSpots, patrols: streets.patrols, lights: streets.lights, closeStreets: (race) => streets.close(race),
+    animate(timeMs) { waves(timeMs); blink(timeMs); } };
 }
 
 function ground(scene: THREE.Scene, mat: THREE.Material, width: number, depth: number,
@@ -300,7 +309,7 @@ function hills(scene: THREE.Scene, beach: number): void {
   const lights: number[] = [], colors: number[] = [];
   const color = new THREE.Color();
   for (let i = 0; i < 9; i++) {
-    const x = -3600 + i * 900, z = -2900 - seededRandom(i) * 300;
+    const x = -3600 + i * 900, z = -3450 - seededRandom(i) * 300;
     const radius = 600 + seededRandom(i + 1) * 300, height = 520 + seededRandom(i + 2) * 520;
     hill(x, z, radius, height, i % 3 ? 0x5a7050 : 0x857d73);
     hillsideHouses(x, z, radius, height, i, 420);
@@ -359,9 +368,9 @@ function boats(scene: THREE.Scene, beach: number): void {
 }
 
 /** Stone curb and bollards: the small posts that keep cars off the sidewalk. */
-function curbStones(scene: THREE.Scene, points: THREE.Vector2[], half: number, beach: number): void {
+function curbStones(scene: THREE.Scene, routes: THREE.Vector2[][], half: number, beach: number, streets: Streets): void {
   const stones: Piece[] = [], bollards: Piece[] = [];
-  points.forEach((p, i) => {
+  for (const points of routes) points.forEach((p, i) => {
     const stretch = points[(i + 1) % points.length].clone().sub(p);
     const length = stretch.length(), angle = Math.atan2(stretch.y, stretch.x);
     const steps = Math.max(1, Math.round(length / 20));
@@ -370,8 +379,9 @@ function curbStones(scene: THREE.Scene, points: THREE.Vector2[], half: number, b
       for (const side of [-1, 1]) {
         const at = (d: number) => new THREE.Vector2(c.x - Math.sin(angle) * d * side, c.y + Math.cos(angle) * d * side);
         const a = at(half + 1.5), b = at(half + CURB);
-        if (distance(a, points) > half) stones.push({ x: a.x, y: 0.3, z: a.y, spin: -angle, scale: new THREE.Vector3(length / steps * 1.03, 1.2, 3) });
-        if (distance(b, points) > half + CURB - 2 && b.y < beach + 70) bollards.push({ x: b.x, y: 4, z: b.y });
+        if (streets.onSideStreet(b.x, b.y, 2)) continue; // the mouth of a side street is open
+        if (distance(a, routes) > half) stones.push({ x: a.x, y: 0.3, z: a.y, spin: -angle, scale: new THREE.Vector3(length / steps * 1.03, 1.2, 3) });
+        if (distance(b, routes) > half + CURB - 2 && b.y < beach + 70) bollards.push({ x: b.x, y: 4, z: b.y });
       }
     }
   });
@@ -380,10 +390,10 @@ function curbStones(scene: THREE.Scene, points: THREE.Vector2[], half: number, b
 }
 
 /** Trees on the sidewalk, between lampposts. */
-function trees(scene: THREE.Scene, points: THREE.Vector2[], half: number, beach: number, streets: Streets): void {
+function trees(scene: THREE.Scene, routes: THREE.Vector2[][], half: number, beach: number, streets: Streets): void {
   const trunks: Piece[] = [], treetops: Piece[] = [];
   let i = 0;
-  points.forEach((p, k) => {
+  for (const points of routes) points.forEach((p, k) => {
     const stretch = points[(k + 1) % points.length].clone().sub(p);
     const steps = Math.floor(stretch.length() / 130) || (k % 6 === 0 ? 1 : 0);
     for (let j = 0; j < steps; j++) {
@@ -392,7 +402,7 @@ function trees(scene: THREE.Scene, points: THREE.Vector2[], half: number, beach:
         const c = p.clone().addScaledVector(stretch, (j + 0.5) / steps), d = half + CURB;
         const outside = new THREE.Vector2(-stretch.y, stretch.x).normalize().multiplyScalar(d * side);
         const q = c.add(outside);
-        if (seededRandom(i) < 0.35 || q.y > beach - 20 || distance(q, points) < d - 4) continue;
+        if (seededRandom(i) < 0.35 || q.y > beach - 20 || distance(q, routes) < d - 4) continue;
         if (streets.onSideStreet(q.x, q.y, 14)) continue;
         const size = 0.75 + seededRandom(i + 2) * 0.35, scale = new THREE.Vector3(size, size * 1.3, size);
         trunks.push({ x: q.x, y: 16 * size, z: q.y, scale });

@@ -10,7 +10,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 // "Car Concept" model (Khronos, CC BY 4.0), modified. Credits in public/CREDITS.md.
 
-const SIZE = 8; // the model is in metres; here one metre is 8
+export const SIZE = 8; // the model is in metres; here one metre is 8
 
 export interface Vehicle {
   group: THREE.Group;
@@ -239,6 +239,24 @@ export function createCar(models: Models, color: number, detailed: boolean, desi
   };
 }
 
+/**
+ * A whole car as one part per material, to be drawn many times over. It stays in metres, because
+ * the paint finds windows and lights by position: whoever places it multiplies by SIZE.
+ */
+export function simpleCar(models: Models, design: Design, lit: boolean): { parts: Part[]; skin: THREE.Material } {
+  const { body, wheels, scale, coat } = carBody(models, 'low', design);
+  const parts = body.map((p) => ({ material: p.material, shape: p.shape.clone() }));
+  for (const { center, parts: ofWheel } of wheels) {
+    for (const p of ofWheel) parts.push({ material: p.material, shape: p.shape.clone().scale(scale, scale, scale).translate(center.x, center.y, center.z) });
+  }
+  const merged = mergeParts(parts, (g) => {
+    const created = g.index ? g.toNonIndexed() : g;
+    if (!created.attributes['uv']) created.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(created.attributes['position'].count * 2), 2));
+    return created;
+  });
+  return { parts: merged, skin: coat(0xffffff, lit) };
+}
+
 const NEAR = 1700, PER_MODEL = 16;
 
 /**
@@ -249,21 +267,11 @@ export function parkCars(scene: THREE.Scene, models: Models, parkingSpots: Parki
   const bodywork = new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.5 });
   const unlit = new THREE.MeshStandardMaterial({ color: 0x3a1210, roughness: 0.3 });
   const groups = [3, 6, 8].map((which, phase) => {
-    const { body, wheels, scale, coat } = carBody(models, 'low', GARAGE[which]);
-    const skin = coat(0xffffff, false);
-    // the whole car becomes one part per material, already at the right size
-    const parts = body.map((p) => ({ material: p.material, shape: p.shape.clone() }));
-    for (const { center, parts: ofWheel } of wheels) {
-      for (const p of ofWheel) parts.push({ material: p.material, shape: p.shape.clone().scale(scale, scale, scale).translate(center.x, center.y, center.z) });
-    }
-    const meshes = mergeParts(parts, (g) => {
-      const created = g.index ? g.toNonIndexed() : g;
-      if (!created.attributes['uv']) created.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(created.attributes['position'].count * 2), 2));
-      return created;
-    }).map(({ material, shape }) => {
+    const { parts, skin } = simpleCar(models, GARAGE[which], false);
+    const meshes = parts.map(({ material, shape }) => {
       const mat = material === 'skin' ? skin : material === 'paintwork' ? bodywork
         : material === 'headlight' || material === 'brakeLight' ? unlit : models.materials[material];
-      const mesh = new THREE.InstancedMesh(shape.scale(SIZE, SIZE, SIZE), mat, PER_MODEL);
+      const mesh = new THREE.InstancedMesh(shape, mat, PER_MODEL);
       mesh.frustumCulled = false; // these are already just the closest ones
       if (mat === skin || mat === bodywork) mesh.setColorAt(0, new THREE.Color());
       scene.add(mesh);
@@ -272,7 +280,7 @@ export function parkCars(scene: THREE.Scene, models: Models, parkingSpots: Parki
     return { meshes, own: parkingSpots.filter((_, i) => i % 3 === phase) };
   });
 
-  const spot = new THREE.Matrix4(), color = new THREE.Color();
+  const spot = new THREE.Matrix4(), color = new THREE.Color(), metres = new THREE.Vector3(SIZE, SIZE, SIZE);
   let lastX = Infinity, lastZ = Infinity;
   return (x, z) => {
     if (Math.hypot(x - lastX, z - lastZ) < 80) return;
@@ -284,7 +292,7 @@ export function parkCars(scene: THREE.Scene, models: Models, parkingSpots: Parki
       for (const mesh of meshes) {
         mesh.count = near.length;
         near.forEach(({ v }, i) => {
-          mesh.setMatrixAt(i, spot.makeRotationY(v.spin).setPosition(v.x, 0, v.z));
+          mesh.setMatrixAt(i, spot.makeRotationY(v.spin).scale(metres).setPosition(v.x, 0, v.z));
           if (mesh.instanceColor) mesh.setColorAt(i, color.setHex(v.color));
         });
         mesh.instanceMatrix.needsUpdate = true;

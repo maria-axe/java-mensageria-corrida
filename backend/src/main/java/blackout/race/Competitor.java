@@ -68,6 +68,12 @@ final class Competitor {
         }
     }
 
+    /** Free roam: both react here, because the same thread owns the car and the traffic. */
+    void collide(Vehicle other) {
+        Car.Hit hit = car.collide(other.x(), other.y(), other.angle(), other.speed(), other.halfLength());
+        if (hit != null) other.shove(hit);
+    }
+
     /** Moves one step. Returns true if it has just won the race. */
     boolean advance(Controls controls, int totalLaps, AtomicInteger finishCount) {
         car.refresh(controls);

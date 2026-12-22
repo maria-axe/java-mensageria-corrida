@@ -4,6 +4,7 @@ import { remember, recall } from './memory';
 import { GARAGE } from './garage';
 import { ARCS, MARKS, SEGMENTS, digits, needleTransform, revs } from './dashboard';
 import { SONGS, Sound, VOLUMES } from './sound';
+import { route } from './gps';
 import { Playback } from './playback';
 
 const LOOSE = { accelerate: false, brake: false, left: false, right: false,
@@ -70,7 +71,32 @@ export class App implements OnDestroy {
     return { index, step, name: GARAGE[index].name, photo: this.thumbnails()[index] };
   }));
   readonly ready = signal(false);
-  readonly layout = signal('');
+  private city?: Measures;
+  private stage = 0;
+  /** Which race is on, or -1 in the open city. */
+  readonly race = signal(-1);
+  /** Which race point the car is at, or -1. */
+  readonly near = signal(-1);
+  readonly mapOpen = signal(false);
+  readonly destination = signal(-1);
+  readonly races = signal<{ name: string; x: number; y: number; points: string }[]>([]);
+  readonly streets = signal('');
+  /** Police on the map. */
+  readonly patrols = signal<{ number: number; x: number; y: number }[]>([]);
+  readonly me = signal({ x: 0, y: 0, degrees: 0 });
+  /** The race flags on the round map: those far away stay on the rim, showing the direction. */
+  readonly flags = computed(() => {
+    const { x, y, degrees } = this.me(), turn = (degrees * Math.PI) / 180;
+    return this.races().map((race) => {
+      const dx = race.x - x, dy = race.y - y, distant = Math.hypot(dx, dy), scale = Math.min(1, 760 / (distant || 1));
+      return { where: `translate(${((dx * Math.cos(turn) - dy * Math.sin(turn)) * scale).toFixed(0)} ${((dx * Math.sin(turn) + dy * Math.cos(turn)) * scale).toFixed(0)})`,
+        meters: Math.round(distant / 8) };
+    });
+  });
+  readonly path = computed(() => {
+    const race = this.races()[this.destination()];
+    return race && this.city ? route(this.city, this.me(), race).map((p) => `${p.x.toFixed(0)},${p.y.toFixed(0)}`).join(' ') : '';
+  });
   readonly thumbnails = signal<string[]>([]);
   readonly backdrop = signal(''); // the picture from the last visit, while the city loads
   private openedAt = 0;
@@ -79,7 +105,6 @@ export class App implements OnDestroy {
   readonly needle = computed(() => needleTransform(this.rpm()));
   readonly arcs = ARCS;
   readonly marks = MARKS;
-  readonly startLine = signal({ x: 0, y: 0 });
   readonly mapSpin = signal('');
   readonly currentLap = signal(1);
   readonly raceLaps = signal(3);
@@ -152,17 +177,18 @@ export class App implements OnDestroy {
 
   private async begin(): Promise<void> {
     try {
-      const reply = await fetch('/api/track');
+      const reply = await fetch('/api/city');
       if (!reply.ok) throw new Error(String(reply.status));
       const measures: Measures = await reply.json();
-      this.notice.set('Loading the track...');
+      this.notice.set('Loading the city...');
       this.scene = await Scene3D.create(this.canvas().nativeElement, measures);
       this.scene.choose(0);
       this.applyGraphics();
       await this.scene.prepare();
-      this.layout.set(measures.line.map((p) => `${p.x},${p.y}`).join(' '));
-      this.startLine.set(measures.line[0]);
-      this.shore = Math.max(...measures.line.map((p) => p.y));
+      this.city = measures;
+      this.races.set(measures.races.map(({ name, line }) => ({ name, ...line[0], points: line.map((p) => `${p.x},${p.y}`).join(' ') })));
+      this.streets.set(measures.streets.map((s) => `M${s.x1} ${s.y1}L${s.x2} ${s.y2}`).join(''));
+      this.shore = Math.max(...measures.streets.map((s) => s.y2));
       await this.firstDraw();
     } catch {
       this.notice.set('Server is down. Start the back end and reload the page.');
@@ -201,14 +227,14 @@ export class App implements OnDestroy {
     this.sound.choose(this.car());
   }
 
-  /** The race (and the countdown) only starts when the player clicks Start. */
-  startRace(): void {
+  /** Leaves the showroom and goes out into the city. */
+  start(): void {
     if (this.started() || !this.ready()) return;
     this.started.set(true);
     cancelAnimationFrame(this.frame);
     this.frame = requestAnimationFrame((t) => this.draw(t));
     this.notice.set('Connecting...');
-    this.sound.startRace();
+    this.sound.drive();
     this.connect();
   }
 
@@ -218,6 +244,7 @@ export class App implements OnDestroy {
     this.socket.onclose = () => this.notice.set('Connection lost. Reload the page.');
     this.socket.onmessage = (message) => {
       const state: RaceState = JSON.parse(message.data);
+      if (state.stage !== this.stage) this.newStage(state);
       this.playback.receive(state);
       const index = state.cars.findIndex((photo) => photo.number === 0);
       const me = state.cars[index];
@@ -226,7 +253,9 @@ export class App implements OnDestroy {
       this.total.set(state.cars.length);
       if (this.messages % 2 === 0) { // the map spins with the car, always with the front facing up
         const degrees = -90 - (me.angle * 180) / Math.PI;
+        this.me.set({ x: me.x, y: me.y, degrees });
         this.mapSpin.set(`rotate(${degrees.toFixed(1)}) translate(${-me.x.toFixed(0)} ${-me.y.toFixed(0)})`);
+        this.patrols.set(state.traffic.filter((v) => v.kind === 'POLICE').map((v) => ({ number: v.number, x: Math.round(v.x), y: Math.round(v.y) })));
         this.onMap.set(state.cars.filter((f) => f.number !== 0)
           .map((f) => ({ number: f.number,
             where: `translate(${Math.round(f.x)} ${Math.round(f.y)}) rotate(${Math.round(90 + (f.angle * 180) / Math.PI)})` })));
@@ -235,9 +264,11 @@ export class App implements OnDestroy {
         const from = Math.max(0, Math.min(index - 2, state.cars.length - 5));
         this.rivals.set(this.placements(state).slice(from, from + 5));
       }
+      if (this.destination() >= 0 && state.near === this.destination()) this.destination.set(-1); // arrived
+      this.near.set(state.near);
       this.raceLaps.set(state.raceLaps);
       this.currentLap.set(Math.min(me.laps + 1, state.raceLaps));
-      if (state.countdown === 0 && !state.over) {
+      if (state.race >= 0 && state.countdown === 0 && !state.over) {
         this.startedAt ||= performance.now();
         const s = (performance.now() - this.startedAt) / 1000;
         this.time.set(`${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`);
@@ -249,7 +280,7 @@ export class App implements OnDestroy {
       this.rpm.set(Math.round(rpm));
       if (this.messages % 2 === 0) {
         const nearSea = Math.max(0, 1 - (this.shore - me.y) / 1200); // the beach is at the bottom of the map
-        this.sound.update(state.cars, this.controls.accelerate, state.countdown, state.over, nearSea);
+        this.sound.update(state.cars, state.traffic, this.controls.accelerate, state.countdown, state.over, nearSea);
       }
       this.nitro.set(Math.round(me.nitro * 100));
       this.nitroOn.set(me.nitroOn);
@@ -258,12 +289,58 @@ export class App implements OnDestroy {
       this.pitNotice.set(me.inPit ? 'In the pit: changing tyres...'
         : me.pitRequested ? 'Pit called: stop when you complete the lap' : '');
       if (state.countdown > 0) this.highlight.set(String(state.countdown));
-      else this.highlight.set(!state.over && performance.now() - this.startedAt < 900 ? 'Go!' : '');
+      else this.highlight.set(state.race >= 0 && !state.over && performance.now() - this.startedAt < 900 ? 'Go!' : '');
       // the result does not change after the end: building the list once is enough
       if (state.over && this.podium().length === 0) {
         this.podium.set(this.placements(state));
       }
     };
+  }
+
+  /** The server moved the car: into a race or back to the city. */
+  private newStage(state: RaceState): void {
+    this.stage = state.stage;
+    this.race.set(state.race);
+    this.clearRace();
+    this.scene?.enter(state.race);
+    this.sound.newStage();
+  }
+
+  private clearRace(): void {
+    this.playback.clear();
+    this.startedAt = this.messages = 0;
+    this.time.set('0:00.0');
+    for (const list of [this.podium, this.rivals, this.onMap, this.patrols]) list.set([]);
+    for (const text of [this.highlight, this.pitNotice, this.notice]) text.set('');
+  }
+
+  /** At a race point: starts that race. Inside a race: starts it again. */
+  enterRace(which: number): void {
+    if (which < 0) return;
+    this.resume();
+    this.order(`race ${which}`);
+  }
+
+  leaveRace(): void {
+    this.resume();
+    this.order('roam');
+  }
+
+  private order(text: string): void {
+    if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(text);
+  }
+
+  toggleMap(): void {
+    if (this.mapOpen()) this.resume();
+    else if (this.race() < 0) {
+      this.pause();
+      this.mapOpen.set(this.paused());
+    }
+  }
+
+  /** Marks (or unmarks) the way on the map. */
+  goTo(which: number): void {
+    this.destination.update((old) => (old === which ? -1 : which));
   }
 
   private draw(nowMs: number): void {
@@ -278,10 +355,12 @@ export class App implements OnDestroy {
     const code = (event as KeyboardEvent).code;
     if (pressed) this.unlockSound();
     if (pressed && code === 'KeyT' && !(event as KeyboardEvent).repeat) this.sound.nextSong();
-    if (pressed && code === 'Enter' && !this.started()) {
+    if (pressed && code === 'Enter' && (!this.started() || (this.near() >= 0 && !this.paused()))) {
       event.preventDefault(); // otherwise the focused button would be clicked too
-      this.startRace();
+      if (this.started()) this.enterRace(this.near());
+      else this.start();
     }
+    if (pressed && code === 'KeyM' && this.started() && !(event as KeyboardEvent).repeat) this.toggleMap();
     if (pressed && (code === 'Escape' || code === 'KeyP') && !(event as KeyboardEvent).repeat) this.togglePause();
     if (this.paused()) return;
     const control = KEYS[(event as KeyboardEvent).code];
@@ -346,12 +425,13 @@ export class App implements OnDestroy {
     if (!this.paused()) return;
     if (this.startedAt) this.startedAt += performance.now() - this.pausedAt; // the stopwatch stopped too
     this.paused.set(false);
+    this.mapOpen.set(false);
     this.sound.pause(false);
     this.socket?.send('resume');
     this.frame = requestAnimationFrame((t) => this.draw(t));
   }
 
-  /** Ends the race, on the server too, and goes back to the showroom without reloading the page. */
+  /** Ends the session, on the server too, and goes back to the showroom without reloading the page. */
   backToMenu(): void {
     cancelAnimationFrame(this.frame);
     if (this.socket) {
@@ -360,22 +440,15 @@ export class App implements OnDestroy {
       this.socket = undefined;
     }
     Object.assign(this.controls, LOOSE);
-    this.playback.clear();
-    this.startedAt = this.messages = 0;
-    this.time.set('0:00.0');
-    this.podium.set([]);
-    this.rivals.set([]);
-    this.onMap.set([]);
-    for (const text of [this.highlight, this.pitNotice, this.notice]) text.set('');
-    for (const flag of [this.paused, this.panelOpen, this.nitroOn, this.drifting, this.started]) flag.set(false);
+    this.clearRace();
+    this.race.set(-1);
+    this.near.set(-1);
+    this.destination.set(-1);
+    this.stage = 0;
+    for (const flag of [this.paused, this.mapOpen, this.panelOpen, this.nitroOn, this.drifting, this.started]) flag.set(false);
     this.scene?.reset();
     this.sound.backToMenu();
     this.present(performance.now());
-  }
-
-  raceAgain(): void {
-    this.backToMenu();
-    this.startRace();
   }
 
   changeGraphics(): void {

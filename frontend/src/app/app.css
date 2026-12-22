@@ -120,6 +120,19 @@ kbd { display: inline-block; padding: 1px 8px; font: 600 11px/1.5 Wide, sans-ser
 .map .edge { fill: none; stroke: #0a0a09; stroke-width: 190; stroke-linejoin: round; }
 .map .road { fill: none; stroke: #bdbbb4; stroke-width: 112; stroke-linejoin: round; }
 .map .line { fill: var(--red); }
+.patrol { stroke: #0a0a09; stroke-width: 20; animation: patrol 0.8s steps(1) infinite; }
+@keyframes patrol { 0% { fill: #ff2a1c; } 50% { fill: #2f6bff; } }
+.map .street, .city-map .street { fill: none; stroke: #55534d; stroke-width: 74; }
+.way { fill: none; stroke: var(--amber); stroke-width: 62; stroke-linejoin: round; stroke-linecap: round; }
+.flag circle { fill: #0a0a09; stroke: var(--amber); stroke-width: 18; }
+.flag path { fill: #e8e6df; stroke: #e8e6df; stroke-width: 10; }
+.flag .check { fill: #0a0a09; stroke: none; }
+.flag.chosen circle { fill: var(--amber); }
+.enter { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); padding: 8px 34px; text-align: center; border-top: 4px solid var(--amber); background: var(--dark); }
+.enter small, .enter strong, .enter span { display: block; }
+.enter small { font-size: 13px; color: var(--olive); }
+.enter strong { font-size: 30px; font-weight: 800; color: var(--amber); }
+.race-info h2 { padding: 8px 12px; font-size: 20px; font-weight: 800; background: rgb(9 9 8 / 78%); }
 .map .rival, .map .me { fill: var(--lime); stroke: #0a0a09; stroke-width: 26; stroke-linejoin: round; paint-order: stroke; }
 .map .me { fill: var(--amber); }
 
@@ -144,6 +157,14 @@ kbd { display: inline-block; padding: 1px 8px; font: 600 11px/1.5 Wide, sans-ser
 .finish li { margin-bottom: 2px; }
 .finish section > button { display: block; width: 100%; margin-top: 10px; text-align: center; }
 .paused section { width: min(380px, 80vw); }
+.finish.city-map section { width: min(1050px, 92vw, 98vh); }
+.city-map svg { display: block; width: 100%; background: #11110f; }
+.city-map .sea { fill: #12303c; }
+.city-map .road { fill: none; stroke: #bdbbb4; stroke-width: 100; stroke-linejoin: round; }
+.city-map .me { fill: var(--lime); stroke: #0a0a09; stroke-width: 26; paint-order: stroke; }
+.city-map .flag { cursor: pointer; }
+.places { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-top: 14px; }
+.plain.chosen { box-shadow: inset 0 0 0 2px var(--amber); }
 
 .top-left { position: fixed; top: 26px; left: 28px; z-index: 2; display: flex; gap: 8px; }
 .toggle, .panel > button { padding: 7px 14px; background: var(--dark); }

@@ -17,6 +17,7 @@ public class Race implements AutoCloseable {
     private volatile boolean paused;     // written by the WebSocket thread, read by everyone
     private long pausedAt;
     private final String raceId = java.util.UUID.randomUUID().toString().substring(0, 8);
+    private final Track track;
     private final int laps;
     private volatile boolean over;   // written by the winner, read by everyone
     private volatile List<Snapshot> result; // standings frozen at the end
@@ -29,16 +30,17 @@ public class Race implements AutoCloseable {
     private final List<Competitor> competitors = new ArrayList<>();
     private final List<Thread> threads = new ArrayList<>();
 
-    public Race(int bots, long countdownMs) {
-        this(bots, countdownMs, LAPS);
+    public Race(Track track, int bots, long countdownMs) {
+        this(track, bots, countdownMs, LAPS);
     }
 
-    Race(int bots, long countdownMs, int laps) {
+    Race(Track track, int bots, long countdownMs, int laps) {
+        this.track = track;
         this.laps = laps;
         startLine = System.currentTimeMillis() + countdownMs;
         for (int i = 0; i < bots; i++) {
             // two-column grid, ahead of the player
-            Car car = new Car(30 + (i / 2) * 60, i % 2 == 0 ? -35 : 35);
+            Car car = new Car(track, 30 + (i / 2) * 60, i % 2 == 0 ? -35 : 35);
             Competitor bot = new Competitor(i + 1, car);
             double speed = Bot.pace(i);
             double lane = (i % 3 - 1) * 35;
@@ -47,7 +49,7 @@ public class Race implements AutoCloseable {
             competitors.add(bot);
             threads.add(thread);
         }
-        player = new Competitor(0, new Car(30 + ((bots + 1) / 2) * 60, 0));
+        player = new Competitor(0, new Car(track, 30 + ((bots + 1) / 2) * 60, 0));
         competitors.add(player);
         threads.forEach(Thread::start);
     }
@@ -60,7 +62,7 @@ public class Race implements AutoCloseable {
                     Pit current = pit;
                     if (current == null || !bot.waitingForPit(current)) {
                         bump(bot);
-                        if (bot.advance(Bot.decide(bot.snapshot(), speed * rubberBand(bot), lane), laps, finishCount)) {
+                        if (bot.advance(Bot.decide(track, bot.snapshot(), speed * rubberBand(bot), lane), laps, finishCount)) {
                             over = true;
                         }
                         if (current != null) {
@@ -95,7 +97,8 @@ public class Race implements AutoCloseable {
     private void sendTelemetry(Competitor car) {
         Snapshot f = car.snapshot();
         publisher.publish(new Event(Event.Kind.TELEMETRY, raceId, car.number(),
-                f.x(), f.y(), f.speed(), f.laps(), f.travelledDistance(), System.currentTimeMillis()));
+                f.x(), f.y(), f.speed(), f.laps(), f.travelledDistance(), System.currentTimeMillis(),
+                Track.ALL.indexOf(track)));
     }
 
     // The list does not change after the start; snapshots are read without locks.
@@ -134,6 +137,10 @@ public class Race implements AutoCloseable {
         if (!paused) return;
         if (startLine > pausedAt) startLine += System.currentTimeMillis() - pausedAt;
         paused = false;
+    }
+
+    public Track track() {
+        return track;
     }
 
     public boolean paused() {

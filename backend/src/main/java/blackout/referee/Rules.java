@@ -41,17 +41,18 @@ public class Rules {
             }
         }
 
-        Track.Position position = Track.position(e.x(), e.y());
+        Track track = Track.ALL.get(e.track());
+        Track.Position position = track.position(e.x(), e.y());
         boolean outside = position.distanceToLine() > Track.ASPHALT_WIDTH / 2;
         if (outside && !c.outside) {
             c.leftAt = c.previous == null ? position.progress()
-                    : Track.position(c.previous.x(), c.previous.y()).progress();
+                    : track.position(c.previous.x(), c.previous.y()).progress();
             c.distanceOffTrack = 0;
         }
         if (outside || c.outside) c.distanceOffTrack += travelled;
         if (!outside && c.outside) {
             // distance along the track between leaving and coming back, always in race direction
-            double lap = Track.length();
+            double lap = track.length();
             double gain = ((position.progress() - c.leftAt) % lap + lap) % lap;
             // going backwards also gives a "gain" of nearly one lap: it is not a shortcut
             double explainable = c.distanceOffTrack + SHORTCUT_SLACK;

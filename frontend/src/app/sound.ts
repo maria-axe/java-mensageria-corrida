@@ -1,4 +1,5 @@
 import { Snapshot } from './scene';
+import type { Passing } from './traffic';
 import { Engine, GARAGE } from './garage';
 import { revs } from './dashboard';
 
@@ -50,6 +51,7 @@ export class Sound {
 
   private volumes = { music: 1, effects: 1 };
   private design = GARAGE[0];
+  private readonly honking = new Set<number>();
   private racing = false;
   private paused = false;
   private gear = 0;
@@ -134,16 +136,22 @@ export class Sound {
     tone.frequency.exponentialRampToValueAtTime(500, now + 1.3);
   }
 
-  startRace(): void {
+  /** Out of the showroom and into the street. */
+  drive(): void {
     this.racing = true;
     this.paused = false;
-    this.gear = this.shiftEnd = this.impact = this.countdown = 0;
-    this.throttle = this.nitroOn = false;
+    this.newStage();
     if (!this.context) return;
     this.startEngine();
     this.engine.gain.gain.cancelScheduledValues(0);
     this.engine.tone.frequency.cancelScheduledValues(0);
     this.apply();
+  }
+
+  /** Entered or left a race: nothing from before counts. */
+  newStage(): void {
+    this.gear = this.shiftEnd = this.impact = this.countdown = 0;
+    this.throttle = this.nitroOn = false;
   }
 
   backToMenu(): void {
@@ -172,7 +180,7 @@ export class Sound {
   }
 
   /** Follows the race: called with each state the server sends. */
-  update(cars: Snapshot[], accelerating: boolean, countdown: number, over: boolean, nearSea: number): void {
+  update(cars: Snapshot[], traffic: Passing[], accelerating: boolean, countdown: number, over: boolean, nearSea: number): void {
     if (!this.context || !this.racing) return;
     const me = cars.find((f) => f.number === 0)!;
     this.countDown(countdown);
@@ -182,7 +190,8 @@ export class Sound {
     }
     const kmh = Math.abs(me.speed) * 30, ratio = limit(kmh / 330);
     this.playEngine(kmh, accelerating && !me.inPit, countdown > 0);
-    this.playBots(cars, me);
+    this.playBots([...cars.filter((f) => f.number !== 0 && !f.inPit), ...traffic.map((v) => ({ ...v, number: v.number + 100 }))], me);
+    this.playHorns(traffic, me);
 
     this.fade(this.wind.gain, 0.34 * ratio * ratio);
     this.wind.filter.frequency.value = 350 + 900 * ratio;
@@ -297,8 +306,8 @@ export class Sound {
   }
 
   /** The closest rivals: each one comes from its side, and changes pitch when passing by. */
-  private playBots(cars: Snapshot[], me: Snapshot): void {
-    const near = cars.filter((f) => f.number !== 0 && !f.inPit)
+  private playBots(others: { number: number; x: number; y: number; speed: number }[], me: Snapshot): void {
+    const near = others
       .map((f) => ({ f, meters: Math.hypot(f.x - me.x, f.y - me.y) / METER }))
       .filter((b) => b.meters < 90).sort((a, b) => a.meters - b.meters).slice(0, NEAREST_BOTS);
     const free = this.bots.filter((voice) => !near.some((b) => b.f.number === voice.car));
@@ -324,6 +333,19 @@ export class Sound {
     for (const voice of free) {
       this.fade(voice.gain, 0, 0.1);
       voice.car = -1;
+    }
+  }
+
+  /** Someone is tired of waiting behind you. */
+  private playHorns(traffic: Passing[], me: Snapshot): void {
+    for (const v of traffic) {
+      const meters = Math.hypot(v.x - me.x, v.y - me.y) / METER;
+      if (v.honking && !this.honking.has(v.number) && meters < 60) {
+        const pitch = v.kind === 'BUS' ? 0.62 : 0.92 + (v.number % 5) * 0.05, gain = 0.16 / (1 + meters / 14);
+        for (const note of [420, 528]) this.tone(note * pitch, note * pitch, 0.42, gain, 'sawtooth');
+      }
+      if (v.honking) this.honking.add(v.number);
+      else this.honking.delete(v.number);
     }
   }
 

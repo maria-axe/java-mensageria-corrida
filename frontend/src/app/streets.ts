@@ -1,45 +1,80 @@
 import * as THREE from 'three';
-import { softSpot } from './effects';
+import type { Measures } from './scene';
+import { TrafficLights } from './traffic-lights';
+import type { Corner } from './traffic-lights';
 import { Piece, distance, photo, repeatPieces, seededRandom, texture } from './shapes';
 import { groundLight } from './lights';
 
-// The district's streets: a grid of which the race uses a piece.
-// Where a side street meets the route there are barricades, a crosswalk and traffic lights.
+// The streets of the open city, as the server sends them. The races use the wider avenues.
+// During a race, barricades close every side street that meets the route.
 
-const WIDTH = 110; // of a side street
+const PARKED = 69; // from the middle of the street to a parked car: half on the sidewalk, out of the way
 export const CURB = 54; // where lampposts and bollards stand, from the asphalt
 
-interface Street { vertical: boolean; at: number; from: number; until: number }
+/** "start" and "end" are the part where one can drive; the rest is only seen from afar. */
+interface Street { vertical: boolean; at: number; from: number; until: number; start: number; end: number }
 export interface ParkingSpot { x: number; z: number; spin: number; color: number }
 
 export class Streets {
   readonly parkingSpots: ParkingSpot[] = [];
+  /** Police cars watching a corner. */
+  readonly patrols: ParkingSpot[] = [];
+  lights!: TrafficLights;
   private readonly streets: Street[];
   private readonly crossings: { x: number; z: number; heading: number }[] = [];
 
-  constructor(private readonly points: THREE.Vector2[], private readonly half: number, private readonly beach: number,
-              width: number, height: number) {
-    const x = (v: number) => v - width / 2, z = (v: number) => v - height / 2;
-    const shore = z(2200);
-    this.streets = [
-      ...[-1100, -400, 300, 1000, 1700, 2350, 3000, 3800, 4500, 5200].map((v) => ({ vertical: true, at: x(v), from: z(-1500), until: shore })),
-      ...[-1125, -650, -175, 300, 775, 1250, 1725, 2200].map((v) => ({ vertical: false, at: z(v), from: x(-1900), until: x(6000) })),
-    ];
+  private readonly width: number;
+  private readonly barricades: THREE.Group[] = [];
+
+  constructor(private readonly routes: THREE.Vector2[][], private readonly half: number, private readonly beach: number, m: Measures) {
+    this.width = m.streetWidth;
+    const x = (v: number) => v - m.width / 2, z = (v: number) => v - m.height / 2;
+    const top = z(-1350), left = x(-1900), right = x(6000);
+    this.streets = m.streets.map((s) => s.x1 === s.x2
+      ? { vertical: true, at: x(s.x1), from: top, until: z(s.y2), start: z(s.y1), end: z(s.y2) }
+      : { vertical: false, at: z(s.y1), from: left, until: right, start: x(s.x1), end: x(s.x2) });
+    const shore = this.streets[0].until;
+    for (const v of [-1100, 5200]) this.streets.push({ vertical: true, at: x(v), from: top, until: shore, start: 0, end: 0 });
+  }
+
+  /** Shows only the barricades of one race. */
+  close(race: number): void {
+    this.barricades.forEach((group, i) => (group.visible = i === race));
+  }
+
+  /** Both sides of each side street, away from the avenues and from the corners. */
+  lamppostSpots(): { x: number; z: number; spin: number }[] {
+    const spots: { x: number; z: number; spin: number }[] = [];
+    for (const r of this.streets) {
+      let side = 1;
+      for (let s = r.start + 120; s < r.end - 60; s += 170) {
+        side = -side;
+        const d = (this.width / 2 + 13) * side;
+        const p = r.vertical ? new THREE.Vector2(r.at + d, s) : new THREE.Vector2(s, r.at + d);
+        if (distance(p, this.routes) < this.half + CURB + 20 || this.crosses(p, r)) continue;
+        spots.push({ x: p.x, z: p.y, spin: r.vertical ? (side > 0 ? Math.PI : 0) : (side > 0 ? Math.PI / 2 : -Math.PI / 2) });
+      }
+    }
+    return spots;
   }
 
   /** Does a rectangle aligned with the streets fit here without invading any of them? */
   isFree(x: number, z: number, halfWidth: number, halfDepth: number): boolean {
     return this.streets.every((r) => r.vertical
-      ? Math.abs(x - r.at) > WIDTH / 2 + 22 + halfWidth || z - halfDepth > r.until || z + halfDepth < r.from
-      : Math.abs(z - r.at) > WIDTH / 2 + 22 + halfDepth);
+      ? Math.abs(x - r.at) > this.width / 2 + 22 + halfWidth || z - halfDepth > r.until || z + halfDepth < r.from
+      : Math.abs(z - r.at) > this.width / 2 + 22 + halfDepth);
   }
 
   onSideStreet(x: number, z: number, slack = 0): boolean {
-    return this.streets.some((r) => Math.abs((r.vertical ? x : z) - r.at) < WIDTH / 2 + slack);
+    return this.streets.some((r) => {
+      const along = r.vertical ? z : x;
+      return Math.abs((r.vertical ? x : z) - r.at) < this.width / 2 + slack && along > r.from - slack && along < r.until + slack;
+    });
   }
 
   build(scene: THREE.Scene): (timeMs: number) => void {
-    const barricades: Piece[] = [], stripes: Piece[] = [], yellowLines: Piece[] = [], patrolCars: Piece[] = [];
+    const barricades: Piece[][] = this.routes.map(() => []), always: Piece[] = [];
+    const stripes: Piece[] = [], yellowLines: Piece[] = [], curbs: Piece[] = [];
     let n = 0;
     for (const r of this.streets) {
       const mat = photo('asphalt', 0xffffff, r.vertical ? 1 : (r.until - r.from) / 160, r.vertical ? (r.until - r.from) / 160 : 1, 1);
@@ -47,39 +82,49 @@ export class Streets {
       mat.roughness = 0.55;
       mat.envMapIntensity = 0.3;
       const length = r.until - r.from, middle = (r.from + r.until) / 2;
-      const ground = new THREE.Mesh(new THREE.PlaneGeometry(r.vertical ? WIDTH : length, r.vertical ? length : WIDTH,
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(r.vertical ? this.width : length, r.vertical ? length : this.width,
         r.vertical ? 1 : 40, r.vertical ? 40 : 1).rotateX(-Math.PI / 2), mat);
       ground.position.set(r.vertical ? r.at : middle, -0.35 + (r.vertical ? 0.06 : 0), r.vertical ? middle : r.at);
       ground.receiveShadow = true;
       scene.add(ground);
       groundLight.apply(ground);
 
-      // walks along the street: each time it enters or leaves the route, closes it with barricades
       const at = (s: number) => r.vertical ? new THREE.Vector2(r.at, s) : new THREE.Vector2(s, r.at);
       const spin = r.vertical ? Math.PI / 2 : 0;
+      const beside = (s: number, d: number) => ({ x: at(s).x + (r.vertical ? d : 0), z: at(s).y + (r.vertical ? 0 : d) });
       const limit = this.half + CURB;
-      let inside = distance(at(r.from), this.points) < limit;
-      for (let s = r.from + 6; s <= r.until; s += 6) {
-        n++;
-        const p = at(s), distant = distance(p, this.points);
-        if (distant < limit !== inside) {
+      // walks along the street: each time it enters or leaves a route, there is a place to close
+      this.routes.forEach((route, race) => {
+        let inside = distance(at(r.from), [route]) < limit;
+        for (let s = r.from + 6; s <= r.until; s += 6) {
+          const p = at(s);
+          if (distance(p, [route]) < limit === inside) continue;
           inside = !inside;
           const outward = inside ? -1 : 1;
-          this.close(p, r.vertical, spin, outward, barricades, stripes);
-          if (seededRandom(n) < 0.35) patrolCars.push({ x: at(s + outward * 26).x, y: 0, z: at(s + outward * 26).y, spin: spin + Math.PI / 2 });
+          this.barricade(p, r.vertical, barricades[race]);
+          this.crosswalk(p, r.vertical, spin, outward, stripes);
+          if (seededRandom(++n) < 0.16) this.patrols.push({ ...beside(s + outward * 45, PARKED), spin, color: 0xffffff });
         }
-        if (distant > limit + 40 && Math.round((s - r.from) / 6) % 5 === 0) {
-          yellowLines.push({ x: p.x, y: -0.15, z: p.y, spin, scale: new THREE.Vector3(16, 1, 1.6) });
-          if (distant < 900 && seededRandom(n) < 0.42 && !this.crosses(p, r)) {
-            const side = seededRandom(n + 0.5) < 0.5 ? -40 : 40;
-            this.parkingSpots.push({ x: p.x + (r.vertical ? side : 0), z: p.y + (r.vertical ? 0 : side),
-              spin: spin + (side > 0 ? Math.PI : 0), color: [0x8d9096, 0x1c1e22, 0xb8b2a6, 0x5d1f1f, 0x26384f, 0xc9ccd0][n % 6] });
-          }
-        }
-        if (distant > limit && distant < 1200 && Math.round((s - r.from) / 6) % 26 === 0) groundLight.paint(p.x, p.y, 130, 0xffb060, 0.5);
+      });
+      if (r.end > r.start) { // the end of the open world
+        this.barricade(at(r.start - 150), r.vertical, always);
+        if (!r.vertical) this.barricade(at(r.end + 150), r.vertical, always);
+      }
+      for (let s = r.from; s <= r.until; s += 30) {
+        n++;
+        const p = at(s), distant = distance(p, this.routes);
+        if (distant < limit + 40) continue;
+        yellowLines.push({ x: p.x, y: -0.15, z: p.y, spin, scale: new THREE.Vector3(16, 1, 1.6) });
+        if (this.crosses(p, r)) continue;
+        for (const side of [-1, 1]) curbs.push({ ...beside(s, side * (this.width / 2 + 1.5)), y: 0, spin: -spin, scale: new THREE.Vector3(30.5, 1.2, 3) });
+        if (s < r.start - 300 || s > r.end + 300 || seededRandom(n) > 0.3) continue;
+        const side = seededRandom(n + 0.5) < 0.5 ? -PARKED : PARKED;
+        this.parkingSpots.push({ ...beside(s, side), spin: spin + (side > 0 ? Math.PI : 0),
+          color: [0x8d9096, 0x1c1e22, 0xb8b2a6, 0x5d1f1f, 0x26384f, 0xc9ccd0][n % 6] });
       }
     }
     this.paintRoute(stripes, yellowLines);
+    this.quietCorners(stripes);
 
     const coat = new THREE.MeshStandardMaterial({ color: 0xc9c9c4, roughness: 0.7, envMapIntensity: 0.3 });
     const plane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -95,31 +140,43 @@ export class Streets {
         c.fill();
       }
     });
-    repeatPieces(scene, new THREE.BoxGeometry(16, 5, 2), new THREE.MeshStandardMaterial({
-      map: barricadeStripes, emissiveMap: barricadeStripes, emissive: 0xffffff, emissiveIntensity: 0.35, roughness: 0.6 }), barricades);
+    const striped = new THREE.MeshStandardMaterial({
+      map: barricadeStripes, emissiveMap: barricadeStripes, emissive: 0xffffff, emissiveIntensity: 0.35, roughness: 0.6 });
     const indicator = new THREE.MeshBasicMaterial();
-    repeatPieces(scene, new THREE.BoxGeometry(1.6, 1.6, 1.6), indicator, barricades.map((c) => ({ ...c, y: 11 })));
+    const place = (group: THREE.Object3D, pieces: Piece[]) => {
+      repeatPieces(group, new THREE.BoxGeometry(16, 5, 2), striped, pieces);
+      repeatPieces(group, new THREE.BoxGeometry(1.6, 1.6, 1.6), indicator, pieces.map((c) => ({ ...c, y: 11 })));
+    };
+    place(scene, always);
+    for (const pieces of barricades) {
+      const group = new THREE.Group();
+      group.visible = false;
+      place(group, pieces);
+      scene.add(group);
+      this.barricades.push(group);
+    }
+    repeatPieces(scene, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x8e8c86, roughness: 0.85 }), curbs);
 
-    this.trafficLights(scene);
+    this.lights = new TrafficLights(scene, this.corners(), this.beach);
     this.roadSigns(scene);
-    const lightBar = this.patrolCars(scene, patrolCars);
     return (timeMs) => {
       indicator.color.setHex(0xff9a1c).multiplyScalar(timeMs % 900 < 450 ? 3.5 : 0.25);
-      lightBar(timeMs);
     };
   }
 
   private crosses(p: THREE.Vector2, thisOne: Street): boolean {
     return this.streets.some((r) => r !== thisOne && r.vertical !== thisOne.vertical
-      && Math.abs((r.vertical ? p.x : p.y) - r.at) < WIDTH / 2 + 34);
+      && Math.abs((r.vertical ? p.x : p.y) - r.at) < this.width / 2 + 34);
   }
 
-  /** Barricades across the side street and the crosswalk right before them. */
-  private close(p: THREE.Vector2, vertical: boolean, spin: number, outward: number, barricades: Piece[], stripes: Piece[]): void {
-    for (let a = -WIDTH / 2 + 10; a <= WIDTH / 2 - 8; a += 18) {
-      barricades.push({ x: p.x + (vertical ? a : 0), y: 7, z: p.y + (vertical ? 0 : a), spin: spin + Math.PI / 2 });
+  private barricade(p: THREE.Vector2, vertical: boolean, pieces: Piece[]): void {
+    for (let a = -this.width / 2 + 10; a <= this.width / 2 - 8; a += 18) {
+      pieces.push({ x: p.x + (vertical ? a : 0), y: 7, z: p.y + (vertical ? 0 : a), spin: vertical ? 0 : Math.PI / 2 });
     }
-    for (let a = -WIDTH / 2 + 8; a < WIDTH / 2; a += 11) {
+  }
+
+  private crosswalk(p: THREE.Vector2, vertical: boolean, spin: number, outward: number, stripes: Piece[]): void {
+    for (let a = -this.width / 2 + 8; a < this.width / 2; a += 11) {
       const d = -26 * outward;
       stripes.push({ x: p.x + (vertical ? a : d), y: -0.1, z: p.y + (vertical ? d : a), spin, scale: new THREE.Vector3(26, 1, 5.5) });
     }
@@ -127,8 +184,8 @@ export class Streets {
 
   /** Route markings: double yellow in the middle, dashed white between lanes. */
   private paintRoute(stripes: Piece[], yellowLines: Piece[]): void {
-    this.points.forEach((p, i) => {
-      const stretch = this.points[(i + 1) % this.points.length].clone().sub(p);
+    for (const points of this.routes) points.forEach((p, i) => {
+      const stretch = points[(i + 1) % points.length].clone().sub(p);
       const length = stretch.length(), heading = Math.atan2(stretch.y, stretch.x);
       const c = Math.cos(heading), s = Math.sin(heading);
       if (length > 200) { // only the straights have real crossings
@@ -142,7 +199,7 @@ export class Streets {
       const steps = Math.max(1, Math.round(length / 14));
       for (let k = 0; k < steps; k++) {
         const d = ((k + 0.5) / steps) * length, x = p.x + c * d, z = p.y + s * d;
-        if (this.crossings.some((q) => Math.hypot(q.x - x, q.z - z) < WIDTH / 2 + 40)) continue;
+        if (this.crossings.some((q) => Math.hypot(q.x - x, q.z - z) < this.width / 2 + 40)) continue;
         for (const side of [-1.8, 1.8]) {
           yellowLines.push({ x: x - s * side, y: 0.12, z: z + c * side, spin: -heading, scale: new THREE.Vector3(length / steps + 0.4, 1, 1.5) });
         }
@@ -153,51 +210,58 @@ export class Streets {
     });
     for (const q of this.crossings) {
       const c = Math.cos(q.heading), s = Math.sin(q.heading);
-      for (const d of [-(WIDTH / 2 + 22), WIDTH / 2 + 22]) {
+      for (const d of [-(this.width / 2 + 22), this.width / 2 + 22]) {
         for (let a = -this.half + 8; a < this.half; a += 11) {
           stripes.push({ x: q.x + c * d - s * a, y: 0.13, z: q.z + s * d + c * a, spin: -q.heading, scale: new THREE.Vector3(26, 1, 5.5) });
         }
       }
-      const d = -(WIDTH / 2 + 42); // stop line
+      const d = -(this.width / 2 + 42); // stop line
       stripes.push({ x: q.x + c * d, y: 0.13, z: q.z + s * d, spin: -q.heading, scale: new THREE.Vector3(3, 1, this.half * 2 - 6) });
     }
   }
 
-  private trafficLights(scene: THREE.Scene): void {
-    const lampposts: Piece[] = [], arms: Piece[] = [], boxes: Piece[] = [], litLamps: Piece[] = [];
-    for (const [i, q] of this.crossings.entries()) {
-      const c = Math.cos(q.heading), s = Math.sin(q.heading), d = WIDTH / 2 + 6;
-      const at = (side: number) => ({ x: q.x + c * d - s * side, z: q.z + s * d + c * side });
-      const side = this.half + CURB - 4;
-      if (at(side).z > this.beach) continue;
-      lampposts.push({ ...at(side), y: 29 });
-      arms.push({ ...at(side - 45), y: 57, spin: -q.heading - Math.PI / 2, scale: new THREE.Vector3(90, 1, 1) });
-      const isOpen = i % 3 !== 0;
-      for (const l of [side - 86, side - 50]) {
-        boxes.push({ ...at(l), y: 52, spin: -q.heading });
-        const p = at(l);
-        litLamps.push({ x: p.x - c * 2.2, y: isOpen ? 47.5 : 56.5, z: p.z - s * 2.2, color: isOpen ? 0x18ff7a : 0xff2414 });
+  /** Every place where a street arrives at a crossing of the open city. */
+  private corners(): Corner[] {
+    const open = this.streets.filter((r) => r.end > r.start);
+    const vertical = open.filter((r) => r.vertical), horizontal = open.filter((r) => !r.vertical);
+    const corners: Corner[] = [];
+    horizontal.forEach((h, row) => vertical.forEach((v, column) => {
+      for (const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+        const x = v.at - dx * 200, z = h.at - dz * 200; // where the vehicles come from
+        if (dx ? x < h.start || x > h.end : z < v.start || z > v.end) continue;
+        corners.push({ crossing: row * vertical.length + column, x: v.at, z: h.at, dx, dz,
+          avenue: distance({ x, y: z }, this.routes) < 60, across: this.onAvenue(v.at + dz * 200, h.at + dx * 200) || this.onAvenue(v.at - dz * 200, h.at - dx * 200) });
       }
+    }));
+    return corners;
+  }
+
+  private onAvenue(x: number, z: number): boolean {
+    return distance({ x, y: z }, this.routes) < 60;
+  }
+
+  /** Crosswalks and stop lines where two side streets meet, far from the avenues. */
+  private quietCorners(stripes: Piece[]): void {
+    for (const c of this.corners()) {
+      if (distance({ x: c.x, y: c.z }, this.routes) < this.half + CURB + 130) continue;
+      const spin = c.dx ? 0 : Math.PI / 2;
+      const put = (back: number, side: number, long: number, wide: number) => stripes.push({
+        x: c.x - c.dx * back - c.dz * side, y: -0.1, z: c.z - c.dz * back + c.dx * side, spin, scale: new THREE.Vector3(long, 1, wide) });
+      for (let a = -this.width / 2 + 8; a < this.width / 2; a += 11) put(this.width / 2 + 22, a, 26, 5.5);
+      put(this.width / 2 + 42, this.width / 4, 3, this.width / 2 - 6);
     }
-    const iron = new THREE.MeshStandardMaterial({ color: 0x3a3e44, roughness: 0.5, metalness: 0.6 });
-    repeatPieces(scene, new THREE.CylinderGeometry(1, 1.4, 58, 8), iron, lampposts);
-    repeatPieces(scene, new THREE.BoxGeometry(1, 1.3, 1.3), iron, arms);
-    repeatPieces(scene, new THREE.BoxGeometry(3, 15, 6), new THREE.MeshStandardMaterial({ color: 0x0c0d0f, roughness: 0.6 }), boxes);
-    const lamp = new THREE.MeshBasicMaterial();
-    lamp.color.setScalar(4);
-    repeatPieces(scene, new THREE.SphereGeometry(1.9, 12, 10), lamp, litLamps);
   }
 
   /** Hanging green signs, in the middle of the blocks. */
   private roadSigns(scene: THREE.Scene): void {
     const texts = [['Centro', 'Lagoa'], ['Beach', 'Lookout'], ['Tunnel', 'Centro'], ['Shore', 'Port'], ['Lookout', 'Lagoa'], ['Beach', 'Centro']];
     let which = 0;
-    this.points.forEach((p, i) => {
-      const stretch = this.points[(i + 1) % this.points.length].clone().sub(p);
-      if (stretch.length() < 480 || which >= texts.length) return;
+    for (const points of this.routes) points.forEach((p, i) => {
+      const stretch = points[(i + 1) % points.length].clone().sub(p);
+      if (stretch.length() < 480) return;
       const heading = Math.atan2(stretch.y, stretch.x), c = Math.cos(heading), s = Math.sin(heading);
       const d = stretch.length() * 0.5 + 175, x = p.x + c * d, z = p.y + s * d;
-      const [front, side] = texts[which++];
+      const [front, side] = texts[which++ % texts.length];
       const map = texture(1024, 200, (k) => {
         k.fillStyle = '#0c5a34';
         k.fillRect(0, 0, 1024, 200);
@@ -228,27 +292,5 @@ export class Streets {
       group.rotation.y = Math.atan2(-c, -s); // facing oncoming traffic
       scene.add(group);
     });
-  }
-
-  /** Cars parked across, behind some barricades, with blue and red lights flashing. */
-  private patrolCars(scene: THREE.Scene, patrolCars: Piece[]): (timeMs: number) => void {
-    const blot = softSpot();
-    const lights = [0xff1a10, 0x1a4bff].map((color, i) => {
-      const material = new THREE.SpriteMaterial({ map: blot, color: color, blending: THREE.AdditiveBlending, depthWrite: false });
-      for (const v of patrolCars) {
-        const s = new THREE.Sprite(material);
-        const side = i ? 4 : -4;
-        s.position.set(v.x + Math.sin(v.spin!) * side, 12.5, v.z + Math.cos(v.spin!) * side);
-        s.scale.setScalar(26);
-        scene.add(s);
-      }
-      return material;
-    });
-    for (const v of patrolCars) this.parkingSpots.push({ x: v.x, z: v.z, spin: v.spin!, color: 0x20242c });
-    return (timeMs) => {
-      const beat = Math.floor(timeMs / 90) % 8;
-      lights[0].opacity = beat === 0 || beat === 2 ? 1 : 0.04;
-      lights[1].opacity = beat === 4 || beat === 6 ? 1 : 0.04;
-    };
   }
 }

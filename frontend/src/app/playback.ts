@@ -37,14 +37,21 @@ export class Playback {
     const i = Math.floor(this.position) - this.first;
     const a = this.states[i], b = this.states[Math.min(i + 1, this.states.length - 1)];
     const t = this.position % 1;
-    return { ...b, cars: b.cars.map((snapshot) => between(a.cars.find((f) => f.number === snapshot.number) ?? snapshot, snapshot, t)) };
+    const before = new Map(a.traffic.map((v) => [v.number, v]));
+    const traffic = b.traffic.map((v) => {
+      const old = before.get(v.number);
+      return old && Math.hypot(v.x - old.x, v.y - old.y) < 60 ? { ...v, ...glide(old, v, t) } : v;
+    });
+    return { ...b, traffic, cars: b.cars.map((snapshot) => between(a.cars.find((f) => f.number === snapshot.number) ?? snapshot, snapshot, t)) };
   }
 }
 
 function between(a: Snapshot, b: Snapshot, t: number): Snapshot {
+  return { ...b, ...glide(a, b, t), slip: a.slip + (b.slip - a.slip) * t };
+}
+
+interface Placed { x: number; y: number; angle: number }
+function glide(a: Placed, b: Placed, t: number): Placed {
   const bend = Math.atan2(Math.sin(b.angle - a.angle), Math.cos(b.angle - a.angle));
-  return {
-    ...b, x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t,
-    angle: a.angle + bend * t, slip: a.slip + (b.slip - a.slip) * t,
-  };
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, angle: a.angle + bend * t };
 }

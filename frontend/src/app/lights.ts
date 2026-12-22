@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const AREA = { width: 5600, height: 3800 }; // the piece of the world that gets painted light
+const AREA = { width: 6000, height: 4500, z: -750 }; // the piece of the world that gets painted light
 
 /**
  * A city has hundreds of lamps, and the graphics card can only handle a few real ones.
@@ -13,8 +13,8 @@ class GroundLight {
   private readonly picture: THREE.CanvasTexture;
 
   constructor() {
-    this.screen.width = 2048;
-    this.screen.height = Math.round((2048 * AREA.height) / AREA.width);
+    this.screen.width = 2560;
+    this.screen.height = Math.round((2560 * AREA.height) / AREA.width);
     this.brush = this.screen.getContext('2d')!;
     this.brush.fillStyle = '#05070c';
     this.brush.fillRect(0, 0, this.screen.width, this.screen.height);
@@ -26,7 +26,7 @@ class GroundLight {
 
   paint(x: number, z: number, radius: number, color: number, force: number): void {
     const scale = this.screen.width / AREA.width;
-    const px = (x + AREA.width / 2) * scale, pz = (z + AREA.height / 2) * scale, r = radius * scale;
+    const px = (x + AREA.width / 2) * scale, pz = (z - AREA.z + AREA.height / 2) * scale, r = radius * scale;
     const { r: red, g, b } = new THREE.Color(color).convertLinearToSRGB();
     const coat = (a: number) => `rgba(${red * 255},${g * 255},${b * 255},${a * force})`;
     const gradient = this.brush.createRadialGradient(px, pz, 0, px, pz, r);
@@ -47,7 +47,7 @@ class GroundLight {
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld);
       uv[i * 2] = v.x / AREA.width + 0.5;
-      uv[i * 2 + 1] = 0.5 - v.z / AREA.height;
+      uv[i * 2 + 1] = 0.5 - (v.z - AREA.z) / AREA.height;
     }
     mesh.geometry.setAttribute('uv1', new THREE.BufferAttribute(uv, 2));
     const mat = mesh.material as THREE.MeshStandardMaterial;

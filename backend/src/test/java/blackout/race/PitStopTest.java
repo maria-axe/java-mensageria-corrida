@@ -16,10 +16,10 @@ class PitStopTest {
     }
 
     private static Competitor untilThePit(FakePit pit, long waitMs) {
-        Competitor c = new Competitor(1, new Car(30, 0));
+        Competitor c = new Competitor(1, new Car(Track.SHORE, 30, 0));
         AtomicInteger finishCount = new AtomicInteger();
         for (int i = 0; i < 5000 && pit.request == null; i++) {
-            c.advance(Bot.decide(c.snapshot(), 7, 0), 3, finishCount);
+            c.advance(Bot.decide(Track.SHORE, c.snapshot(), 7, 0), 3, finishCount);
             c.afterMoving(pit, "p", 3, false, waitMs);
         }
         assertTrue(c.snapshot().inPit());

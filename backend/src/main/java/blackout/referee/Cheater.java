@@ -9,7 +9,7 @@ public class Cheater {
     public static void main(String[] args) {
         String raceId = "cheat-" + System.currentTimeMillis() % 100000;
         long now = System.currentTimeMillis();
-        Track.Point startLine = Track.startLine();
+        Track.Point startLine = Track.SHORE.startLine();
         try (KafkaPublisher kafka = new KafkaPublisher()) {
             // car 1: too fast
             kafka.publish(new Event(Event.Kind.TELEMETRY, raceId, 1, startLine.x(), startLine.y(),

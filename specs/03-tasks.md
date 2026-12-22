@@ -32,4 +32,8 @@ history.
 - [x] Larger circuit with a Rio theme, minimap and new interface (C6, C7).
 - [x] Pause, back to the menu and graphics levels (C9). Check: pause and see the bots stopped.
 - [x] Sound effects and music (C11). Check: record a lap and look at its frequencies and peaks.
+- [x] Open world with two races, race points and city map (C12). Check: tests, and drive
+  from one race to the other.
+- [x] Traffic, working traffic lights and police patrols (C13). Check: simulate minutes of
+  traffic with no crash and no growing jam, and drive in it.
 - [x] Night city streets instead of the track, and car selection (C1, C7, C8).

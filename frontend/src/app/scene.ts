@@ -8,12 +8,15 @@ import { Scenery, createScenery } from './scenery';
 import { seededRandom, texture } from './shapes';
 import { NearbyLights } from './lights';
 import { Effects } from './effects';
+import { Markers, createMarkers } from './markers';
+import { Passing, Traffic } from './traffic';
 import { photograph } from './showroom';
 import { GARAGE } from './garage';
 
 export interface Measures {
-  width: number; height: number; asphaltWidth: number;
-  line: { x: number; y: number }[];
+  width: number; height: number; asphaltWidth: number; streetWidth: number;
+  streets: { x1: number; y1: number; x2: number; y2: number }[];
+  races: { name: string; line: { x: number; y: number }[] }[];
 }
 
 export interface Snapshot {
@@ -23,8 +26,10 @@ export interface Snapshot {
   slip: number; drifting: boolean; nitro: number; nitroOn: boolean; impact: number;
 }
 
+/** "race" and "near" are positions in the list of races, or -1. "stage" changes when the car is moved at once. */
 export interface RaceState {
-  countdown: number; raceLaps: number; over: boolean; cars: Snapshot[];
+  stage: number; race: number; near: number; countdown: number; raceLaps: number; over: boolean; cars: Snapshot[];
+  traffic: Passing[]; lights: string; // only in the open city
 }
 
 // real car colors
@@ -41,11 +46,13 @@ export class Scene3D {
   private readonly moonDirection = new THREE.Vector3(0.75, 0.6, 0.45).normalize();
   private readonly scenery: Scenery;
   private readonly nearbyLights: NearbyLights;
+  private readonly markers: Markers;
   private readonly headlight = new THREE.SpotLight(0xf2f6ff, 420, 620, 0.5, 0.7, 1.1);
   private readonly composer: EffectComposer;
   private readonly glow = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.3, 0.5, 1);
   private readonly effects = new Effects(this.scene);
   private models!: Models;
+  private traffic!: Traffic;
   private showParked!: (x: number, z: number) => void;
   private chosen = 0;
   private sharpness = 1;
@@ -62,6 +69,7 @@ export class Scene3D {
     const scene = new Scene3D(canvas, measures);
     scene.models = await loadModels();
     scene.showParked = parkCars(scene.scene, scene.models, scene.scenery.parkingSpots);
+    scene.traffic = new Traffic(scene.scene, scene.models, scene.scenery.patrols);
     return scene;
   }
 
@@ -109,6 +117,7 @@ export class Scene3D {
     area.far = 2200;
     this.scene.add(this.moon, this.moon.target);
     this.scenery = createScenery(this.scene, measures);
+    this.markers = createMarkers(this.scene, measures);
     this.nearbyLights = new NearbyLights(this.scene, this.scenery.lampposts);
     this.createSky();
     // the glow rising from the city
@@ -215,7 +224,16 @@ export class Scene3D {
     this.follow(me, steps);
     this.glow.strength = 0.24;
     this.scenery.animate(nowMs);
+    this.scenery.lights.show(state.lights, nowMs);
+    this.drawTraffic(state.traffic, nowMs);
+    this.markers.animate(nowMs);
     this.composer.render();
+  }
+
+  private drawTraffic(traffic: Passing[], nowMs: number): void {
+    const { width, height } = this.measures, look = this.camera.getWorldDirection(new THREE.Vector3());
+    this.traffic.draw(traffic.map((v) => ({ ...v, x: v.x - width / 2, z: v.y - height / 2 })),
+      this.camera.position.x, this.camera.position.z, look.x, look.z, nowMs);
   }
 
   /** Computer cannot keep up? Lowers the sharpness gradually instead of stuttering. */
@@ -242,10 +260,18 @@ export class Scene3D {
 
   /** Back to the showroom: removes the bots and cleans the street. */
   reset(): void {
+    this.enter(-1);
+    this.markers.show(false);
+    this.choose(this.chosen);
+  }
+
+  /** Another stage: a race, with its streets closed, or the open city (-1). */
+  enter(race: number): void {
     this.cars.forEach((car, number) => (car.group.visible = number === 0));
     this.effects.clear();
     this.heading = undefined;
-    this.choose(this.chosen);
+    this.scenery.closeStreets(race);
+    this.markers.show(race < 0);
   }
 
   private emitEffects(snapshot: Snapshot, x: number, z: number): void {
@@ -303,11 +329,13 @@ export class Scene3D {
     this.placeShowroom(timeMs);
     this.glow.strength = 0.12; // up close, the glare would hide the car
     this.scenery.animate(timeMs);
+    this.scenery.lights.show('', timeMs);
+    this.drawTraffic([], timeMs);
     this.composer.render();
   }
 
   private placeShowroom(timeMs: number): void {
-    const x = -760, z = this.measures.line[0].y - this.measures.height / 2;
+    const x = -760, z = this.measures.races[0].line[0].y - this.measures.height / 2;
     const car = this.cars.get(0);
     if (!car) return;
     car.group.position.set(x, 0, z);

@@ -60,7 +60,7 @@ The Java code lives in `backend/` and the front end in `frontend/`.
 |---|---|
 | Spring Boot | starts a web server with little configuration |
 | `@RestController` | a class that answers browser requests |
-| `@GetMapping("/api/track")` | address that returns the track measurements as JSON |
+| `@GetMapping("/api/city")` | address that returns the streets and races as JSON |
 
 The rules (`race`) do not know Spring exists, and the tests run without a server.
 
@@ -89,7 +89,7 @@ The rules (`race`) do not know Spring exists, and the tests run without a server
 | `BufferGeometry` (Three.js) | builds the asphalt as a ribbon of triangles |
 
 Taking a shortcut off the street does not count: the car must go back to where it left.
-To change the layout, edit `CORNERS` and run `mvn test`, which checks that the segments do
+To change a layout, edit its corners in `Track.java` and run `mvn test`, which checks that the segments do
 not cross.
 
 ### T3: bot cars in threads
@@ -231,9 +231,9 @@ it was running. Restarting fixed it.
 ### Visuals: streets of Rio at night
 | Part | What it does |
 |---|---|
-| `Track.CORNERS` | corners of the route, following the city blocks |
-| `Car.holdAtBarrier` | the server lets you climb the sidewalk, but not go past it |
-| `streets.ts` | street grid, lanes, traffic lights, signs and barricades closing the side streets |
+| `Track.SHORE`, `Track.UPTOWN` | corners of each route, following the city blocks |
+| `Car.holdAtBarrier` | the server lets you climb the avenue sidewalks, but not go past them |
+| `streets.ts` | street grid, lanes, traffic lights, signs and the barricades of each race |
 | `city.ts` | buildings with lit windows, shops, signs and lampposts |
 | `scenery.ts`, `statue.ts` | sidewalk, beach, sea, hills and the statue |
 | `lights.ts` | the lamplight is painted into a picture of the ground; only nearby lampposts are real lights |
@@ -271,6 +271,48 @@ Then a second round went from 2.2 to 1.1 million triangles:
 On our graphics card, that second round barely changed the time per frame in High mode
 (about 2.6 ms): triangles were no longer the bottleneck. Light mode lowered it to 1.6 ms.
 That is why you must measure again after every change.
+
+### Open world and two races
+| Part | What it does |
+|---|---|
+| `Ground` | an interface: `Car` does not know whether it is in a race or in the city |
+| `City` | the union of all streets; being inside one of them is enough |
+| `Session` | the player's game: free roam or a race |
+| `ConcurrentLinkedQueue` | the network thread leaves orders; the clock thread carries them out |
+| `stage` | a number that changes when the car is moved at once, so the screen does not draw it flying there |
+| `markers.ts`, `gps.ts` | the race points on the street, and the way to them on the map |
+
+**Same idea, three sizes:** the orders of a session, the telemetry and the pit stops all use a
+queue between who asks and who does. The first lives inside one program, with no network.
+
+**Changing an event that is already stored:** Kafka keeps old events. The track number went to
+the end of the text, and when it is missing the reader assumes the first track. That is
+backward compatibility: new readers must understand old messages.
+
+### Traffic and police
+| Part | What it does |
+|---|---|
+| `Vehicle` | a path made of lanes and curves, and how far along it the vehicle is |
+| `Traffic` | traffic lights, distance to the vehicle ahead and who may enter a crossing |
+| `fleet.ts` | sedan, hatch, taxi, police car and bus, designed in code |
+| `traffic.ts` | draws every vehicle of the same model in one go (`InstancedMesh`) |
+| `traffic-lights.ts` | shows the colors the server decided |
+
+A crossing is a **shared resource**, like a record in a database: whoever enters reserves it,
+and frees it on leaving. That is the idea of a lock. If everyone entered with no room on the
+other side, each would wait for the next one forever: a **deadlock**.
+
+**Problem found:** that is what happened. Vehicles checked whether there was room *now*, but
+others took it before they arrived. In 3 of 8 simulated cities, everything stood still after
+some minutes, and one lucky city had looked fine. The fix was to **reserve** the room before
+entering, counting who is on the way. After it, 16 cities ran for 15 minutes at a steady pace.
+Two lessons: checking is not reserving, and one good run proves nothing.
+
+**One thread or many?** One step of the 240 vehicles takes about 0.5 ms on our computer, out of
+the 16 ms available. Threads would not help here. Measure before adding them.
+
+**Problem found:** the parked cars had no windows or lights. The paint finds each part by its
+position in metres, and the shape had already been enlarged. Now only the placing is enlarged.
 
 ### Pause and threads
 

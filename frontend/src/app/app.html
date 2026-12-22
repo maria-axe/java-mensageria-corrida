@@ -55,18 +55,19 @@
       </nav>
       <div class="bottom">
         <p class="keys">
-          <kbd>← →</kbd> car <kbd>WASD</kbd> drive <kbd>Space</kbd> drift <kbd>Shift</kbd> nitro <kbd>B</kbd> pit <kbd>T</kbd> song <kbd>Esc</kbd> pause
+          <kbd>← →</kbd> car <kbd>WASD</kbd> drive <kbd>Space</kbd> drift <kbd>Shift</kbd> nitro <kbd>B</kbd> pit <kbd>M</kbd> map <kbd>T</kbd> song <kbd>Esc</kbd> pause
         </p>
         <button type="button" class="plain" (click)="changeVolume('music')">Music: <b>{{ volumes[musicVolume()].name }}</b></button>
         <button type="button" class="plain" (click)="changeVolume('effects')">Effects: <b>{{ volumes[effectsVolume()].name }}</b></button>
         <button type="button" class="plain" (click)="changeGraphics()">Graphics: <b>{{ graphics().name }}</b></button>
-        <button type="button" class="start" [disabled]="!ready()" (click)="startRace()"><kbd>Enter</kbd> Start</button>
+        <button type="button" class="start" [disabled]="!ready()" (click)="start()"><kbd>Enter</kbd> Start</button>
       </div>
     </footer>
   </main>
 } @else {
   <div class="speed-lines" [class.on]="nitroOn()"></div>
 
+  @if (race() >= 0) {
   <section class="race-info">
     <div class="board">
       <div class="place"><strong>{{ place() }}</strong><span>{{ total() }}</span></div>
@@ -81,6 +82,19 @@
       }
     </ol>
   </section>
+  } @else {
+    <section class="race-info">
+      <h2>Free roam</h2>
+      <ol class="rivals">
+        @for (r of races(); track r.name; let i = $index) {
+          <li [class.me]="near() === i"><span>{{ r.name }}</span><small>{{ flags()[i].meters }} m</small></li>
+        }
+      </ol>
+    </section>
+    @if (near() >= 0 && !paused()) {
+      <div class="enter"><small>Race point</small><strong>{{ races()[near()].name }}</strong><span><kbd>Enter</kbd> to race · 3 laps · 10 rivals</span></div>
+    }
+  }
 
   <svg class="gauge" viewBox="0 0 280 280" role="img" [attr.aria-label]="speed() + ' km/h, gear ' + gear()">
     <circle class="base" cx="140" cy="140" r="115" />
@@ -117,14 +131,26 @@
     <circle class="base" r="900" />
     <g clip-path="url(#round)">
       <g [attr.transform]="mapSpin()">
-        <polygon class="edge" [attr.points]="layout()" /><polygon class="road" [attr.points]="layout()" />
-        <rect class="line" [attr.x]="startLine().x - 25" [attr.y]="startLine().y - 75" width="50" height="150" />
+        <path class="street" [attr.d]="streets()" />
+        @for (r of races(); track r.name; let i = $index) {
+          @if (race() < 0 || race() === i) {
+            <polygon class="edge" [attr.points]="r.points" /><polygon class="road" [attr.points]="r.points" />
+            <rect class="line" [attr.x]="r.x - 25" [attr.y]="r.y - 75" width="50" height="150" />
+          }
+        }
+        @if (path()) { <polyline class="way" [attr.points]="path()" /> }
         @for (car of onMap(); track car.number) {
           <polygon class="rival" points="0,-95 62,70 0,35 -62,70" [attr.transform]="car.where" />
         }
+        @for (p of patrols(); track p.number) { <circle class="patrol" r="58" [attr.cx]="p.x" [attr.cy]="p.y" /> }
       </g>
     </g>
     <circle class="dark" r="895" /><circle class="rim" r="945" />
+    @if (race() < 0) {
+      @for (flag of flags(); track $index) {
+        <g class="flag" [class.chosen]="destination() === $index" [attr.transform]="flag.where"><circle r="105" /><path d="M-38 62V-58H52V12H-38" /><path class="check" d="M-38 -58H-8V-23H-38ZM22 -58H52V-23H22ZM-8 -23H22V12H-8Z" /></g>
+      }
+    }
     <polygon class="me" points="0,-125 80,90 0,45 -80,90" />
   </svg>
 
@@ -133,6 +159,7 @@
       {{ panelOpen() ? 'Close backstage' : 'Backstage' }}
     </button>
     <button type="button" class="toggle" (click)="pause()"><kbd>Esc</kbd> Pause</button>
+    @if (race() < 0) { <button type="button" class="toggle" (click)="toggleMap()"><kbd>M</kbd> Map</button> }
   </div>
 }
 
@@ -157,18 +184,45 @@
           <li [class.me]="driver.number === 0"><b>{{ driver.rank }}</b><span>{{ driver.name }}</span><small>{{ driver.distance }}</small></li>
         }
       </ol>
-      <button type="button" class="start" (click)="raceAgain()">Race again</button>
+      <button type="button" class="start" (click)="enterRace(race())">Race again</button>
+      <button type="button" class="plain" (click)="leaveRace()">Back to the city</button>
       <button type="button" class="plain" (click)="backToMenu()">Back to menu</button>
     </section>
   </div>
 }
-@if (paused()) {
+@if (mapOpen()) {
+  <div class="finish city-map">
+    <section class="corners">
+      <h1 class="brand">map</h1>
+      <svg viewBox="-700 -1400 5500 3950" aria-label="City map">
+        <rect class="sea" x="-700" y="2330" width="5500" height="300" />
+        <path class="street" [attr.d]="streets()" />
+        @for (r of races(); track r.name) { <polygon class="road" [attr.points]="r.points" /> }
+        @if (path()) { <polyline class="way" [attr.points]="path()" /> }
+        @for (p of patrols(); track p.number) { <circle class="patrol" r="48" [attr.cx]="p.x" [attr.cy]="p.y" /> }
+        @for (r of races(); track r.name; let i = $index) {
+          <g class="flag" [class.chosen]="destination() === i" [attr.transform]="'translate(' + r.x + ' ' + r.y + ')'" (click)="goTo(i)"><circle r="125" /><path d="M-38 62V-58H52V12H-38" /><path class="check" d="M-38 -58H-8V-23H-38ZM22 -58H52V-23H22ZM-8 -23H22V12H-8Z" /></g>
+        }
+        <polygon class="me" points="0,-125 80,90 0,45 -80,90" [attr.transform]="'translate(' + me().x + ' ' + me().y + ') rotate(' + -me().degrees + ')'" />
+      </svg>
+      <div class="places">
+        @for (r of races(); track r.name; let i = $index) {
+          <button type="button" class="plain" [class.chosen]="destination() === i" (click)="goTo(i)">{{ r.name }}: <b>{{ destination() === i ? 'route set' : flags()[i].meters + ' m' }}</b></button>
+        }
+        <button type="button" class="start" (click)="resume()"><kbd>M</kbd> Drive</button>
+      </div>
+    </section>
+  </div>
+} @else if (paused()) {
   <div class="finish paused">
     <section class="corners">
-      <small>Position {{ place() }} of {{ total() }} · lap {{ currentLap() }}/{{ raceLaps() }} · {{ time() }}</small>
+      @if (race() >= 0) { <small>Position {{ place() }} of {{ total() }} · lap {{ currentLap() }}/{{ raceLaps() }} · {{ time() }}</small> }
       <h1 class="brand">paused</h1>
       <button type="button" class="start" (click)="resume()"><kbd>Esc</kbd> Resume</button>
-      <button type="button" class="plain" (click)="raceAgain()">Restart</button>
+      @if (race() >= 0) {
+        <button type="button" class="plain" (click)="enterRace(race())">Restart race</button>
+        <button type="button" class="plain" (click)="leaveRace()">Leave race</button>
+      }
       <button type="button" class="plain" (click)="changeVolume('music')">Music: <b>{{ volumes[musicVolume()].name }}</b></button>
       <button type="button" class="plain" (click)="changeVolume('effects')">Effects: <b>{{ volumes[effectsVolume()].name }}</b></button>
       <button type="button" class="plain" (click)="changeGraphics()">Graphics: <b>{{ graphics().name }}</b></button>

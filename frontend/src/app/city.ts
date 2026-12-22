@@ -144,7 +144,7 @@ function groundFloor(): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({ map, emissiveMap, emissive: 0xffffff, emissiveIntensity: 1.1, roughness: 0.6, envMapIntensity: 0.3 });
 }
 
-export function createCity(scene: THREE.Scene, points: THREE.Vector2[], half: number, beach: number, streets: Streets): void {
+export function createCity(scene: THREE.Scene, routes: THREE.Vector2[][], half: number, beach: number, streets: Streets): void {
   const facades = [0, 1, 2].map(() => new Blocks(WINDOW * TILE, FLOOR * TILE));
   const shops = new Blocks(112 * SHOPS.length, 39);
   const slabs = new Blocks(1, 1);
@@ -159,12 +159,12 @@ export function createCity(scene: THREE.Scene, points: THREE.Vector2[], half: nu
     const sideways = Math.abs(Math.sin(spin)) > 0.5; // width and depth swap axes
     if (!streets.isFree(x, z, (sideways ? f : l) / 2, (sideways ? l : f) / 2)) return false;
     const center = new THREE.Vector2(x, z);
-    const distant = distance(center, points);
+    const distant = distance(center, routes);
     if (distant < half + FRONTAGE) return false;
     if (distant < half + FRONTAGE + r) {
       const c = Math.cos(spin), s = Math.sin(spin);
       for (const a of [-l / 2, 0, l / 2]) for (const b of [-f / 2, f / 2]) {
-        if (distance(new THREE.Vector2(x + a * c + b * s, z - a * s + b * c), points) < half + FRONTAGE - 4) return false;
+        if (distance(new THREE.Vector2(x + a * c + b * s, z - a * s + b * c), routes) < half + FRONTAGE - 4) return false;
       }
     }
     const ex = (sideways ? f : l) / 2, ez = (sideways ? l : f) / 2;
@@ -185,7 +185,7 @@ export function createCity(scene: THREE.Scene, points: THREE.Vector2[], half: nu
 
   // first row: facing the street, with shops below
   let n = 0;
-  points.forEach((p, i) => {
+  for (const points of routes) points.forEach((p, i) => {
     const stretch = points[(i + 1) % points.length].clone().sub(p);
     const length = stretch.length();
     const angle = Math.atan2(stretch.y, stretch.x);
@@ -212,10 +212,10 @@ export function createCity(scene: THREE.Scene, points: THREE.Vector2[], half: nu
 
   // the rest of the district: large buildings first, then smaller ones in the gaps
   for (const [poles, rows, step, shop] of [[8, 4, 60, 1], [4, 4, 40, 1], [4, 4, 90, 0]] as const) {
-    for (let x = -3700; x <= 3700; x += step) {
-      for (let z = -2500; z < beach; z += step) {
+    for (let x = -3900; x <= 3900; x += step) {
+      for (let z = -3000; z < beach; z += step) {
         n++;
-        const near = Math.abs(x) < 2500 && z > -1700;
+        const near = Math.abs(x) < 2900 && z > -2650;
         if (!shop === near) continue;
         const floors = 4 + Math.floor(Math.pow(seededRandom(n + 0.2), 2) * 13) + (z < -1300 ? 4 : 0);
         build(x, z, seededRandom(n) < 0.5 ? 0 : Math.PI / 2, poles, rows, floors, seededRandom(n + 0.8), !!shop);
@@ -253,7 +253,7 @@ function signs(scene: THREE.Scene, neons: { x: number; z: number; spin: number; 
 }
 
 /** Lampposts on the edge of the sidewalk, with the arm over the street. Returns where each lamp is. */
-export function createLampposts(scene: THREE.Scene, points: THREE.Vector2[], half: number, beach: number, streets: Streets): Lamppost[] {
+export function createLampposts(scene: THREE.Scene, routes: THREE.Vector2[][], half: number, beach: number, streets: Streets): Lamppost[] {
   const lampposts: Lamppost[] = [];
   const poles: Piece[] = [], arms: Piece[] = [], lamps: Piece[] = [];
   const put = (x: number, z: number, spin: number, arm: number, color: number, force = 0.8) => {
@@ -266,19 +266,20 @@ export function createLampposts(scene: THREE.Scene, points: THREE.Vector2[], hal
     groundLight.paint(bx, bz, 180, color, force);
   };
   let foul = 60, side = 1;
-  points.forEach((p, i) => {
+  for (const points of routes) points.forEach((p, i) => {
     const stretch = points[(i + 1) % points.length].clone().sub(p);
     const length = stretch.length(), angle = Math.atan2(stretch.y, stretch.x);
     for (; foul < length; foul += 150) {
       const d = half + CURB, c = Math.cos(angle), s = Math.sin(angle);
       const x = p.x + c * foul - s * d * side, z = p.y + s * foul + c * d * side;
-      if (distance(new THREE.Vector2(x, z), points) > half + CURB - 3 && !streets.onSideStreet(x, z, 4)) {
+      if (distance({ x, y: z }, routes) > half + CURB - 3 && !streets.onSideStreet(x, z, 4)) {
         put(x, z, Math.atan2(c * side, s * side), 42, seededRandom(i + foul) < 0.8 ? 0xffb765 : 0xe4ecff);
       }
       side = -side;
     }
     foul -= length;
   });
+  for (const { x, z, spin } of streets.lamppostSpots()) put(x, z, spin, 26, seededRandom(x + z) < 0.8 ? 0xffb765 : 0xe4ecff, 0.7);
   for (let x = -2700; x < 2700; x += 210) put(x, beach + 128, -Math.PI / 2, 26, 0xeaf0ff, 0.4); // shore
 
   const iron = new THREE.MeshStandardMaterial({ color: 0x4b5057, roughness: 0.5, metalness: 0.6 });

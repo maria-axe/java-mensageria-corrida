@@ -44,10 +44,40 @@ Each bot car decides where to go in its own thread. The screen never reads a hal
 car: each thread publishes an immutable snapshot of the state (a `record` inside an
 `AtomicReference`), and the screen only reads the snapshot.
 
+## Free roam and races
+```mermaid
+stateDiagram-v2
+    [*] --> City
+    City --> Race: "race N", only near its point
+    Race --> Race: "race N" again
+    Race --> City: "roam"
+```
+A `Session` holds one player's game. The network thread only leaves orders in a queue; the
+clock thread takes them and is the only one that changes the session, so there is no lock.
+The server checks the distance to the race point: the browser cannot start a race from afar.
+
+`Car` drives on a `Ground`: a `Track` (one race, with laps) or the `City` (every street). Only
+races publish telemetry, and each event says which track it belongs to, because the Referee
+needs it. Old events have no track field and count as the first track.
+
+## Traffic
+Each vehicle runs along a path like a train on rails: a lane, then a curve inside the
+crossing. The rules that keep the city moving:
+
+| Rule | What it avoids |
+|---|---|
+| a vehicle reserves the crossing before entering, and frees it when it leaves | crashes |
+| it reserves room on the other side before entering | blocked crossings (a deadlock) |
+| whoever turns left gives way; after waiting too long, it goes another way | waiting forever (starvation) |
+
+The race bots have one thread each; the 240 vehicles share the clock thread. A thread per
+vehicle would cost more than the work it does, and one owner needs no locks. The server
+sends only the vehicles near the player, and the color of the traffic lights.
+
 ## Code layers
 | Package | Responsibility | Depends on |
 |---|---|---|
-| `race` | track, cars and rules | `events` |
+| `race` | city, tracks, cars, rules and the player's session | `events` |
 | `web` | WebSocket: receives controls and sends the state | `race` |
 | `events` | what an event is, and the publishing interface | nothing |
 | `messaging` | in-memory queue and Kafka | `events` |
@@ -55,7 +85,7 @@ car: each thread publishes an immutable snapshot of the state (a `record` inside
 | `backstage` | the steps shown on the panel | `events` |
 | `simulator` | load with no screen | `events` |
 
-The Referee also asks the `Track` where the sidewalk is.
+The Referee also asks the race's `Track` where the sidewalk is.
 
 ## Decisions
 | Decision | Reason | What you learn |

@@ -4,13 +4,11 @@ import blackout.backstage.Backstage;
 import blackout.pits.RabbitPit;
 import blackout.events.Event;
 import blackout.race.Controls;
-import blackout.race.Race;
-import blackout.race.Snapshot;
+import blackout.race.Session;
 import blackout.messaging.SendQueue;
 import blackout.messaging.KafkaPublisher;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
@@ -24,20 +22,20 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Each connected browser gets a race. The WebSocket thread receives the
- * controls, the clock thread moves your car and sends the state, and each bot has its own.
+ * Each connected browser gets a session. The WebSocket thread receives the controls and the
+ * orders, the clock thread moves your car and sends the state, and each bot has its own.
  */
 @Component
 public class RaceSocket extends TextWebSocketHandler {
 
-    /** The cars come in standings order; yours is number 0. */
-    public record RaceState(int countdown, int raceLaps, boolean over,
-                         List<Snapshot> cars) { }
-
     private static final class Driver {
-        final Race race = new Race(10, 3000);
+        final Session session;
         volatile Controls controls =                     // written by one, read by another
                 new Controls(false, false, false, false);
+
+        Driver(Session session) {
+            this.session = session;
+        }
     }
 
     private final Map<WebSocketSession, Driver> drivers = new ConcurrentHashMap<>();
@@ -77,21 +75,16 @@ public class RaceSocket extends TextWebSocketHandler {
 
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
-        Driver driver = new Driver();
-        driver.race.onPublish(this::sendTelemetry);
-        driver.race.usePit(pit);
-        drivers.put(session, driver);
+        drivers.put(session, new Driver(new Session(this::sendTelemetry, pit)));
     }
 
     @Override
     protected void handleTextMessage(WebSocketSession session, TextMessage message) {
         Driver driver = drivers.get(session);
         if (driver == null) return;
-        switch (message.getPayload()) {
-            case "pause" -> driver.race.pause();
-            case "resume" -> driver.race.resume();
-            default -> driver.controls = json.readValue(message.getPayload(), Controls.class);
-        }
+        String text = message.getPayload();
+        if (text.startsWith("{")) driver.controls = json.readValue(text, Controls.class);
+        else driver.session.order(text);
     }
 
     @Override
@@ -101,19 +94,14 @@ public class RaceSocket extends TextWebSocketHandler {
 
     private void removeCar(WebSocketSession session) {
         Driver driver = drivers.remove(session);
-        if (driver != null) driver.race.close(); // ends the bot threads
+        if (driver != null) driver.session.close();
     }
 
     private void step() {
         drivers.forEach((session, driver) -> {
             try {
-                Race race = driver.race;
-                if (race.paused()) return; // nothing changed, nothing to send
-                race.movePlayer(driver.controls);
-                boolean over = race.over(); // before the standings
-                session.sendMessage(new TextMessage(json.writeValueAsString(new RaceState(
-                        race.secondsToStart(), Race.LAPS, over,
-                        race.standings()))));
+                Session.State state = driver.session.step(driver.controls);
+                if (state != null) session.sendMessage(new TextMessage(json.writeValueAsString(state)));
             } catch (IOException | RuntimeException e) {
                 removeCar(session); // an error here must not stop the clock
             }
@@ -126,6 +114,6 @@ public class RaceSocket extends TextWebSocketHandler {
         queue.close();
         kafka.close();
         pit.close();
-        drivers.values().forEach(p -> p.race.close());
+        drivers.values().forEach(p -> p.session.close());
     }
 }

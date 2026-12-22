@@ -19,6 +19,8 @@ public class Car {
     private static final double NITRO_USE = 0.0055; // a full tank lasts about 3 s
     private static final double RADIUS = 9;             // in a collision the car becomes two circles
 
+    private final Ground ground;
+    private final Track track; // null in free roam
     private double x, y, angle;
     private double vx, vy;     // where the car is actually going
     private double spin;       // how much the car turns per step
@@ -30,17 +32,22 @@ public class Car {
     private int laps;
     private double wear;   // 0 = new tyre, 1 = worn out
 
-    /** Starts on the finish line, pointing right. */
-    public Car() {
-        this(0, 0);
+    /** Grid spot: how far behind the line and how far from the middle of the track. */
+    public Car(Track track, double delay, double lateral) {
+        ground = this.track = track;
+        x = track.startLine().x() - delay;
+        y = track.startLine().y() + lateral;
+        progress = track.position(x, y).progress();
+        travelledDistance = -delay;
     }
 
-    /** Grid spot: how far behind the line and how far from the middle of the track. */
-    public Car(double delay, double lateral) {
-        x = Track.startLine().x() - delay;
-        y = Track.startLine().y() + lateral;
-        progress = Track.position(x, y).progress();
-        travelledDistance = -delay;
+    /** Free roam: no laps and no tyre wear. */
+    public Car(City city, double x, double y, double angle) {
+        ground = city;
+        track = null;
+        this.x = x;
+        this.y = y;
+        this.angle = angle;
     }
 
     public double x() { return x; }
@@ -86,12 +93,23 @@ public class Car {
      * at the back. This car solves its half of the collision; the other solves its own.
      */
     public void collide(double otherX, double otherY, double otherAngle, double otherSpeed) {
-        if (Math.hypot(x - otherX, y - otherY) > 4 * RADIUS) return;
+        collide(otherX, otherY, otherAngle, otherSpeed, 2 * RADIUS);
+    }
+
+    /** What the other one needs to know to react: which way it was pushed, how deep and how hard. */
+    record Hit(double nx, double ny, double overlap, double closing) { }
+
+    /** A longer vehicle has more circles along its length. Returns null if they do not touch. */
+    Hit collide(double otherX, double otherY, double otherAngle, double otherSpeed, double halfLength) {
+        if (Math.hypot(x - otherX, y - otherY) > 2 * RADIUS + halfLength) return null;
+        double reach = halfLength - RADIUS;
+        int gaps = (int) Math.ceil(reach / RADIUS);
         double smallest = 2 * RADIUS, nx = 0, ny = 0;
         for (int mine = -1; mine <= 1; mine += 2) {
-            for (int theirs = -1; theirs <= 1; theirs += 2) {
-                double dx = x + mine * RADIUS * Math.cos(angle) - otherX - theirs * RADIUS * Math.cos(otherAngle);
-                double dy = y + mine * RADIUS * Math.sin(angle) - otherY - theirs * RADIUS * Math.sin(otherAngle);
+            for (int k = 0; k <= gaps; k++) {
+                double along = reach * (2.0 * k / gaps - 1);
+                double dx = x + mine * RADIUS * Math.cos(angle) - otherX - along * Math.cos(otherAngle);
+                double dy = y + mine * RADIUS * Math.sin(angle) - otherY - along * Math.sin(otherAngle);
                 double distance = Math.hypot(dx, dy);
                 if (distance > 0 && distance < smallest) {
                     smallest = distance;
@@ -100,7 +118,7 @@ public class Car {
                 }
             }
         }
-        if (smallest == 2 * RADIUS) return;
+        if (smallest == 2 * RADIUS) return null;
 
         x += nx * (2 * RADIUS - smallest) / 2;
         y += ny * (2 * RADIUS - smallest) / 2;
@@ -112,10 +130,11 @@ public class Car {
             vy -= ny * closing * 0.6;
             impact = Math.max(impact, Math.min(1, -closing / 5));
         }
+        return new Hit(nx, ny, 2 * RADIUS - smallest, closing);
     }
 
     public void refresh(Controls c) {
-        boolean asphalt = Track.onAsphalt(x, y);
+        boolean asphalt = ground.onAsphalt(x, y);
         int steering = (c.right() ? 1 : 0) - (c.left() ? 1 : 0);
         double forward = accelerate(c, asphalt, forward());
         double lateral = lateral();
@@ -144,8 +163,9 @@ public class Car {
         x += vx;
         y += vy;
         impact *= 0.9;
-        wear = Math.min(1, wear + Math.hypot(vx, vy) / (Track.length() * 2.6)); // worn out after 2.6 laps
         holdAtBarrier();
+        if (track == null) return;
+        wear = Math.min(1, wear + Math.hypot(vx, vy) / (track.length() * 2.6)); // worn out after 2.6 laps
         countLap();
     }
 
@@ -178,14 +198,11 @@ public class Car {
 
     // There is a barrier on both sides. Scraping it costs little; hitting it head-on, a lot.
     private void holdAtBarrier() {
-        Track.Position position = Track.position(x, y);
-        double limit = Track.ASPHALT_WIDTH / 2 + Track.RUNOFF;
-        if (position.distanceToLine() <= limit) return;
-        Track.Point center = Track.pointAt(position.progress());
-        double nx = (x - center.x()) / position.distanceToLine();
-        double ny = (y - center.y()) / position.distanceToLine();
-        x = center.x() + nx * limit;
-        y = center.y() + ny * limit;
+        Ground.Wall wall = ground.wall(x, y);
+        if (wall == null) return;
+        double nx = wall.nx(), ny = wall.ny();
+        x = wall.x();
+        y = wall.y();
 
         double closing = vx * nx + vy * ny;
         if (closing <= 0) return;
@@ -203,11 +220,11 @@ public class Car {
     // A big jump is a shortcut over the sidewalk: it does not count, and the car must go back
     // to the point where it left. Reversing is subtracted.
     private void countLap() {
-        double now = Track.position(x, y).progress();
-        double step = Math.IEEEremainder(now - progress, Track.length());
+        double now = track.position(x, y).progress();
+        double step = Math.IEEEremainder(now - progress, track.length());
         if (Math.abs(step) > 100) return;
         progress = now;
         travelledDistance += step;
-        laps = Math.max(laps, (int) Math.floor(travelledDistance / Track.length()));
+        laps = Math.max(laps, (int) Math.floor(travelledDistance / track.length()));
     }
 }

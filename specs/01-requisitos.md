@@ -1,58 +1,55 @@
-# Requisitos
+# Requisitos: Corrida Faísca
 
 Status: **rascunho, aguardando revisão**
 
 ## Objetivo
-Criar do zero, em Java, um jogo de plataforma original e usá-lo para aprender
-concorrência, RabbitMQ e Kafka.
+Uma corrida original, em Java, em que cada ferramenta resolve um problema que dá
+para ver na tela. O foco é estudar concorrência, RabbitMQ e Kafka.
 
-## Jogo
-- **J1:** a Faísca, um robozinho, anda e pula, com gravidade e colisão.
-- **J2:** obstáculos: buracos, espinhos, plataformas móveis e inimigos.
-- **J3:** engrenagens para coletar, 3 vidas, pontuação e portal de saída.
-- **J4:** pelo menos 2 fases, descritas em arquivos de texto.
+## Corrida
+- **C1:** pista oval vista de cima, desenhada em código.
+- **C2:** você dirige um carro (acelerar, frear e virar).
+- **C3:** vários carros robôs correm ao mesmo tempo, em quantidade ajustável.
+- **C4:** voltas, classificação e bandeirada.
+- **C5 Box:** o pneu gasta, e o carro precisa parar para um pit stop.
 
-## Cenário: Campeonato Faísca
-Muitos jogadores ao mesmo tempo enviam eventos para um mesmo sistema. O jogo é um
-jogador de verdade; um simulador cria os outros.
+## Eventos e mensageria
+- **R1 Telemetria:** cada carro publica posição, velocidade, volta e desgaste.
+- **R2 Classificação (Kafka):** um programa lê a telemetria e monta a classificação.
+- **R3 Fiscal (Kafka):** outro leitor aponta atalhos e velocidades impossíveis.
+- **R4 Boxes (RabbitMQ):** cada pit stop é um pedido atendido por um mecânico, que
+  responde quando o carro está pronto.
+- **R5:** Kafka e RabbitMQ sobem com um comando do Docker Compose.
 
-- **S1 Simulador:** publica eventos de milhares de jogadores, em ritmo ajustável.
-- **S2 Antes das ferramentas:** uma versão simples, que processa tudo na hora, para
-  medir onde ela falha.
-- **S3 Antifraude:** um segundo leitor do Kafka aponta pontuações impossíveis.
-
-## Mensageria
-- **R1:** o jogo publica engrenagem coletada, inimigo derrotado, vida perdida,
-  fase concluída e fim de jogo.
-- **R2 Placar (Kafka):** ranking por jogador a partir dos eventos.
-- **R3 Oficina (RabbitMQ):** cada fase concluída gera um pedido de medalha,
-  processado por vários trabalhadores em paralelo.
-- **R4:** RabbitMQ e Kafka sobem com um único comando do Docker Compose.
+## Simulador
+- **S1:** publica a telemetria de milhares de carros, sem desenhá-los, para testar
+  volume.
+- **S2:** mede enviados, perdidos e tempo de espera.
 
 ## Aprender jogando
-- **E1 Bastidores:** um painel no jogo mostra cada evento percorrendo o caminho:
-  fila na memória, envio, servidor e resposta do consumidor.
-- **E2:** cada passo tem uma explicação curta, em linguagem simples.
-- **E3:** dá para pausar o painel e ler com calma.
+- **E1 Bastidores:** um painel mostra o caminho de um evento, da fila à resposta.
+- **E2:** cada passo tem uma explicação em linguagem simples.
+- **E3:** dá para pausar e ler com calma.
 
 ## Critérios de aceite
-- **A1:** com os servidores desligados, o jogo continua jogável e sem travar.
+- **A1:** com os servidores desligados, dá para correr; o box libera o carro após
+  um tempo limite.
 - **A2:** publicar um evento nunca bloqueia a thread da tela.
-- **A3:** ao reiniciar o Placar, o ranking é reconstruído com os mesmos valores.
-- **A4:** com 3 trabalhadores, 3 pedidos são processados ao mesmo tempo.
-- **A5:** um pedido que falha é tentado mais uma vez; se falhar de novo, vai para
+- **A3:** ao reiniciar a Classificação, o resultado é reconstruído igual.
+- **A4:** com 3 mecânicos, 3 carros são atendidos ao mesmo tempo.
+- **A5:** um pit stop que falha é tentado mais uma vez; se falhar de novo, vai para
   a fila de mortas.
+- **A6:** o Fiscal parado não atrasa a Classificação.
 
 ## Fora do escopo
-Multiplayer, banco de dados, interface web própria e deploy.
+Multiplayer pela rede, 3D, banco de dados, interface web e deploy.
 
 ## O que queremos estudar
 | Assunto | Pergunta que o projeto responde | Onde aparece |
 |---|---|---|
-| Concorrência | Como fazer duas coisas ao mesmo tempo sem travar nem corromper dados? | A1, A2, A4 |
-| Fila de tarefas | Como dividir trabalho e não perdê-lo quando algo falha? | R3, A5 |
-| Fluxo de eventos | Como guardar um histórico e relê-lo depois? | R2, A3 |
+| Concorrência | Como vários carros andam ao mesmo tempo sem corromper dados? | C3, A2, A4 |
+| Fila de tarefas | Como dividir trabalho sem perdê-lo quando algo falha? | R4, A5 |
+| Fluxo de eventos | Como vários programas leem o mesmo histórico? | R2, R3, A3, A6 |
 
 ## Regra de clareza
-Quem nunca usou as ferramentas deve entender o projeto pelo README e pela spec:
-todo termo novo é explicado, e cada classe tem uma responsabilidade.
+Quem nunca usou as ferramentas deve entender o projeto pelo README e pela spec.

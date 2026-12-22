@@ -137,4 +137,6 @@ O `docker-compose.yml` descreve o RabbitMQ e o Kafka.
 Painel do RabbitMQ: http://localhost:15672 (guest / guest).
 
 ## A seguir
-T9: o Placar lendo os eventos do Kafka.
+Mudança de tema: o jogo passa a ser uma **corrida**, em que os adversários aparecem
+na tela e cada ferramenta tem um motivo visível. O que está acima registra o que
+foi aprendido com o jogo de plataforma. Veja `specs/`.

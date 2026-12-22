@@ -1,83 +1,64 @@
 # Design
 
 ## A ideia em uma frase
-O jogo **avisa** o que aconteceu, e outros programas **reagem** a esses avisos.
-
-Pense em uma lanchonete: o atendente anota o pedido e já chama o próximo, sem
-esperar o lanche ficar pronto. Aqui o jogo é o atendente.
+Os carros **avisam** o que está acontecendo, e outros programas **reagem**.
 
 ## Visão geral
 ```mermaid
 flowchart LR
-    J[Jogo] -->|todos os eventos| F1[fila na memória]
-    J -->|fase concluída| F2[fila na memória]
-    F1 --> K[(Kafka)]
-    F2 --> R[(RabbitMQ)]
-    K --> P[Placar]
-    R --> O[Oficina: vários ferreiros]
-    O -->|falhou 2 vezes| M[(fila de mortas)]
+    C[Carros] -->|telemetria| F1[fila na memória]
+    C -->|pedido de pit stop| F2[fila na memória]
+    F1 --> K[(Kafka: corrida.telemetria)]
+    F2 --> R[(RabbitMQ: corrida.boxes)]
+    K --> P[Classificação]
+    K --> FI[Fiscal]
+    R --> M[Mecânicos]
+    M -->|carro pronto| RP[(corrida.boxes.prontos)]
+    RP --> C
+    M -->|falhou 2 vezes| D[(fila de mortas)]
 ```
 
 ## As peças
-| Peça | O que faz | Comparação |
-|---|---|---|
-| Jogo | Roda a partida e gera eventos | o atendente |
-| Fila na memória | Guarda o evento até ele ser enviado | o bloco de pedidos |
-| Kafka | Guarda o histórico de tudo o que aconteceu | um diário: ler não apaga |
-| RabbitMQ | Entrega cada tarefa a um trabalhador | uma pilha de pedidos: feito, sai |
-| Placar | Lê o histórico e monta o ranking | o quadro de recordes |
-| Oficina | Forja as medalhas | a cozinha |
+| Peça | Comparação |
+|---|---|
+| Carro | quem faz o pedido e conta o que está fazendo |
+| Fila na memória | o rádio que guarda o recado até ser enviado |
+| Kafka | o diário da prova: ler não apaga |
+| RabbitMQ | a fila do box: atendido, sai |
+| Fiscal | o juiz que revê o diário |
 
-## Por que Kafka **e** RabbitMQ
-Para comparar. O Kafka serve para perguntar "o que aconteceu?", e vários
-programas podem ler a mesma história. O RabbitMQ serve para dizer "faça isto", e
-cada pedido é atendido por um só trabalhador. Este projeto pequeno não precisaria
-dos dois: usamos ambos para estudar a diferença.
-
-## Painel de bastidores
-O jogo sabe quando um evento entrou na fila e quando foi enviado. Para saber o que
-aconteceu depois, o Placar e a Oficina respondem em um tópico do Kafka,
-`faisca.retornos`, que o jogo lê em outra thread. Com um servidor desligado, o
-painel mostra onde o evento parou.
+## Concorrência na corrida
+Cada carro robô decide a direção em sua própria thread. A tela nunca lê um carro
+pela metade: cada thread publica uma foto imutável do estado (`record` dentro de
+um `AtomicReference`), e a tela só lê a foto.
 
 ## Camadas do código
 | Pacote | Responsabilidade | Depende de |
 |---|---|---|
-| `jogo` | regras: movimento, colisão, vidas, pontos | `eventos` |
-| `tela` | desenho e teclado | `jogo` |
-| `eventos` | o que é um evento e a interface para publicá-lo | nada |
-| `mensageria` | fila na memória, Kafka e RabbitMQ | `eventos` |
-| `placar`, `oficina` | os programas consumidores | `eventos` |
-
-Uma classe `Main` monta as peças. Assim o jogo não sabe que Kafka existe: dá para
-testá-lo com um publicador de mentira e trocar a ferramenta sem mexer nas regras.
+| `corrida` | pista, carros e regras | `eventos` |
+| `tela` | desenho e teclado | `corrida` |
+| `eventos` | o que é um evento e a interface de publicação | nada |
+| `mensageria` | fila em memória, Kafka e RabbitMQ | `eventos` |
+| `classificacao`, `fiscal`, `boxes` | programas consumidores | `eventos` |
+| `simulador` | carga sem tela | `eventos` |
 
 ## Decisões
 | Decisão | Motivo | O que se aprende |
 |---|---|---|
-| Fila limitada e uma thread de envio por servidor | A rede não trava a tela, e um servidor fora não afeta o outro | produtor e consumidor, `BlockingQueue` |
-| Fila cheia descarta o evento | O jogo vale mais que o evento | contrapressão |
-| Jogador como chave no Kafka | Mantém a ordem dos eventos de cada um | partições e offsets |
-| Confirmação manual, um pedido por vez no RabbitMQ | Pedido só sai da fila depois de pronto | ack e reentrega |
-| Um canal RabbitMQ por consumidor | Canais não devem ser divididos entre threads | segurança entre threads |
+| Fila em memória limitada | a rede não trava a corrida | produtor e consumidor, contrapressão |
+| Número do carro como chave no Kafka | os eventos de um carro ficam em ordem | partições |
+| Classificação e Fiscal em grupos diferentes | os dois recebem tudo | grupos de consumidores |
+| Confirmação manual e um pedido por vez | o pit stop só sai da fila depois de feito | ack e reentrega |
+| Um canal RabbitMQ por thread | canais não devem ser divididos | segurança entre threads |
 
 ## Base técnica
-Java 17 ou mais novo, Maven, JUnit, Swing (desenho feito em código) e Docker Compose.
-
-## Formato do evento
-`tipo;jogador;fase;pontos;instante`
+Java 17 ou mais novo, Maven, JUnit, Swing e Docker Compose.
 
 ## Glossário
-- **Thread:** uma linha de execução; o programa pode ter várias ao mesmo tempo.
-- **Evento:** um aviso de que algo aconteceu.
-- **Produtor e consumidor:** quem envia e quem recebe.
-- **Ack:** a confirmação "terminei, pode apagar o pedido".
-- **Partição:** uma divisão do histórico do Kafka, para ler em paralelo.
+- **Telemetria:** dados que o carro envia sem parar.
+- **Thread:** uma linha de execução.
+- **Ack:** a confirmação "terminei".
+- **Partição:** uma divisão do histórico do Kafka.
 - **Offset:** a posição de leitura no histórico.
-- **Fila de mortas:** onde ficam os pedidos que falharam, para análise.
-- **Contrapressão:** o que fazer quando chega mais do que se consegue processar.
-- **Docker Compose:** arquivo que sobe os servidores com um comando.
-
-## Limitações conhecidas
-Eventos ainda na memória se perdem ao fechar o jogo, e um envio que falha não é
-repetido. Ficam como exercício.
+- **Grupo de consumidores:** programas que dividem a leitura entre si.
+- **Fila de mortas:** onde ficam os pedidos que falharam.

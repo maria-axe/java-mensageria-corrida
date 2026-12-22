@@ -1,8 +1,10 @@
-# Faísca e as Engrenagens
+# Corrida Faísca
 
-Jogo de plataforma em Java, feito para estudar concorrência, filas, RabbitMQ e Kafka.
+Projeto em Java para estudar concorrência, RabbitMQ e Kafka com um jogo de corrida.
+Desenvolvimento guiado por especificação: veja `specs/`.
 
-Desenvolvimento guiado por especificação: veja a pasta `specs/`.
+**Estado:** a especificação da corrida aguarda revisão. O código neste momento ainda
+é o do jogo de plataforma anterior, que será substituído.
 
 ## Como rodar
 

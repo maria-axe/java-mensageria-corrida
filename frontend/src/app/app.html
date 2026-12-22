@@ -1,187 +1,187 @@
-<canvas #tela [class.capa]="!largou()"></canvas>
-@if (fundo() && !largou()) { <img class="fundo-menu" [src]="fundo()" alt="" /> }
+<canvas #screen [class.cover]="!started()"></canvas>
+@if (backdrop() && !started()) { <img class="menu-backdrop" [src]="backdrop()" alt="" /> }
 
-@if (!largou()) {
+@if (!started()) {
   <main class="menu">
     <header>
       <h1 aria-label="Blackout Run">
         <svg class="logo" viewBox="-14 -6 486 190" aria-hidden="true">
           <defs>
-            <!-- um corte na diagonal separa as letras em duas metades desencontradas -->
-            <clipPath id="cima"><polygon points="-60,-20 540,-20 540,46 -60,70" /></clipPath>
-            <clipPath id="baixo"><polygon points="-60,75 540,51 540,200 -60,200" /></clipPath>
-            <g id="nome" transform="skewX(-10)">
+            <!-- a diagonal cut splits the letters into two shifted halves -->
+            <clipPath id="top"><polygon points="-60,-20 540,-20 540,46 -60,70" /></clipPath>
+            <clipPath id="bottom"><polygon points="-60,75 540,51 540,200 -60,200" /></clipPath>
+            <g id="title" transform="skewX(-10)">
               <text x="16" y="108" font-size="122" textLength="262" lengthAdjust="spacingAndGlyphs">BLACK</text>
               <g fill="none" stroke="#dfa052" stroke-width="19"><path d="M298 21A31 42 0 1 0 332 21" /><path d="M315 -1V50" /></g>
               <text x="355" y="108" font-size="122" textLength="106" lengthAdjust="spacingAndGlyphs">UT</text>
             </g>
           </defs>
-          <use href="#nome" clip-path="url(#cima)" /><g transform="translate(-7 0)"><use href="#nome" clip-path="url(#baixo)" /></g>
+          <use href="#title" clip-path="url(#top)" /><g transform="translate(-7 0)"><use href="#title" clip-path="url(#bottom)" /></g>
           <g class="run" transform="skewX(-10)">
             <text x="352" y="174" font-size="62" textLength="132" lengthAdjust="spacingAndGlyphs">RUN</text>
             <path d="M150 124H340V131H128ZM205 141H340V148H190ZM262 158H340V165H252Z" />
           </g>
         </svg>
       </h1>
-      <p>Ruas do Rio</p>
+      <p>Streets of Rio</p>
     </header>
 
-    <section class="projeto">
-      <p>Um projeto de estudo: uma corrida 3D em que cada carro é uma fonte de eventos.</p>
-      <p>Java, Spring Boot, Angular, Three.js, Kafka, RabbitMQ e Docker.</p>
+    <section class="about">
+      <p>A study project: a 3D race where every car is a source of events.</p>
+      <p>Java, Spring Boot, Angular, Three.js, Kafka, RabbitMQ and Docker.</p>
     </section>
 
-    <section class="ficha cantos">
-      <h2>{{ garagem[carro()].estilo }}</h2>
-      @if (garagem[carro()].forma; as f) {
+    <section class="specs corners">
+      <h2>{{ garage[car()].style }}</h2>
+      @if (garage[car()].shape; as f) {
         <dl>
-          <dt>Comprimento</dt><dd>{{ f.comprimento.toFixed(2) }} m</dd>
-          <dt>Largura</dt><dd>{{ f.largura.toFixed(2) }} m</dd>
-          <dt>Entre-eixos</dt><dd>{{ (f.eixos[0] - f.eixos[1]).toFixed(2) }} m</dd>
+          <dt>Length</dt><dd>{{ f.length.toFixed(2) }} m</dd>
+          <dt>Width</dt><dd>{{ f.width.toFixed(2) }} m</dd>
+          <dt>Wheelbase</dt><dd>{{ (f.axles[0] - f.axles[1]).toFixed(2) }} m</dd>
         </dl>
       }
     </section>
 
     <footer>
-      <nav class="carros" aria-label="Escolha o carro">
-        <button type="button" class="seta" aria-label="Carro anterior" (click)="trocarCarro(-1)"><svg viewBox="0 0 40 40"><path d="M20 4L6 20L20 36H28L14 20L28 4ZM32 4L18 20L32 36H40L26 20L40 4Z" /></svg></button>
-        @for (opcao of vitrine(); track opcao.indice) {
-          <button type="button" class="opcao" [class.atual]="opcao.passo === 0" [class.cantos]="opcao.passo === 0" [class.ponta]="opcao.passo === 2 || opcao.passo === -2"
-                  [attr.aria-pressed]="opcao.passo === 0" (click)="trocarCarro(opcao.passo)">
-            @if (opcao.foto) { <img [src]="opcao.foto" alt="" /> }<span>{{ opcao.nome }}</span>
+      <nav class="cars" aria-label="Choose the car">
+        <button type="button" class="arrow" aria-label="Previous car" (click)="changeCar(-1)"><svg viewBox="0 0 40 40"><path d="M20 4L6 20L20 36H28L14 20L28 4ZM32 4L18 20L32 36H40L26 20L40 4Z" /></svg></button>
+        @for (option of showroom(); track option.index) {
+          <button type="button" class="option" [class.current]="option.step === 0" [class.corners]="option.step === 0" [class.outer]="option.step === 2 || option.step === -2"
+                  [attr.aria-pressed]="option.step === 0" (click)="changeCar(option.step)">
+            @if (option.photo) { <img [src]="option.photo" alt="" /> }<span>{{ option.name }}</span>
           </button>
         }
-        <button type="button" class="seta" aria-label="Próximo carro" (click)="trocarCarro(1)"><svg viewBox="0 0 40 40"><path d="M8 4L22 20L8 36H0L14 20L0 4ZM20 4L34 20L20 36H12L26 20L12 4Z" /></svg></button>
+        <button type="button" class="arrow" aria-label="Next car" (click)="changeCar(1)"><svg viewBox="0 0 40 40"><path d="M8 4L22 20L8 36H0L14 20L0 4ZM20 4L34 20L20 36H12L26 20L12 4Z" /></svg></button>
       </nav>
-      <div class="rodape">
-        <p class="controles">
-          <kbd>← →</kbd> carro <kbd>WASD</kbd> dirigir <kbd>Espaço</kbd> derrapar <kbd>Shift</kbd> nitro <kbd>B</kbd> box <kbd>Esc</kbd> pausa
+      <div class="bottom">
+        <p class="keys">
+          <kbd>← →</kbd> car <kbd>WASD</kbd> drive <kbd>Space</kbd> drift <kbd>Shift</kbd> nitro <kbd>B</kbd> pit <kbd>Esc</kbd> pause
         </p>
-        <button type="button" class="simples" (click)="trocarGraficos()">Gráficos: <b>{{ graficos().nome }}</b></button>
-        <button type="button" class="largar" [disabled]="!pronto()" (click)="largar()"><kbd>Enter</kbd> Largar</button>
+        <button type="button" class="plain" (click)="changeGraphics()">Graphics: <b>{{ graphics().name }}</b></button>
+        <button type="button" class="start" [disabled]="!ready()" (click)="startRace()"><kbd>Enter</kbd> Start</button>
       </div>
     </footer>
   </main>
 } @else {
-  <div class="rapidez" [class.ligada]="nitroLigado()"></div>
+  <div class="speed-lines" [class.on]="nitroOn()"></div>
 
-  <section class="prova">
-    <div class="quadro">
-      <div class="colocacao"><strong>{{ colocado() }}</strong><span>{{ total() }}</span></div>
+  <section class="race-info">
+    <div class="board">
+      <div class="place"><strong>{{ place() }}</strong><span>{{ total() }}</span></div>
       <dl>
-        <dt><svg viewBox="0 0 24 24" aria-label="Tempo"><circle cx="12" cy="14" r="8" /><path d="M9 2H15M12 2V6M12 14L15.5 10.5M18.5 6L20.5 8" /></svg></dt><dd>{{ tempo() }}</dd>
-        <dt>Volta</dt><dd>{{ voltaAtual() }}/{{ voltasDaProva() }}</dd>
+        <dt><svg viewBox="0 0 24 24" aria-label="Time"><circle cx="12" cy="14" r="8" /><path d="M9 2H15M12 2V6M12 14L15.5 10.5M18.5 6L20.5 8" /></svg></dt><dd>{{ time() }}</dd>
+        <dt>Lap</dt><dd>{{ currentLap() }}/{{ raceLaps() }}</dd>
       </dl>
     </div>
-    <ol class="rivais">
-      @for (r of rivais(); track r.numero) {
-        <li [class.eu]="r.numero === 0"><b>{{ r.lugar }}</b><span>{{ r.nome }}</span><small>{{ r.distancia }}</small></li>
+    <ol class="rivals">
+      @for (r of rivals(); track r.number) {
+        <li [class.me]="r.number === 0"><b>{{ r.rank }}</b><span>{{ r.name }}</span><small>{{ r.distance }}</small></li>
       }
     </ol>
   </section>
 
-  <svg class="relogio" viewBox="0 0 280 280" role="img" [attr.aria-label]="velocidade() + ' km/h, marcha ' + marcha()">
-    <circle class="fundo" cx="140" cy="140" r="115" />
-    <path class="trilho" [attr.d]="arcos.pneu" /><path class="pneu" [class.gasto]="pneu() < 45" [attr.d]="arcos.pneu" pathLength="100" [attr.stroke-dasharray]="pneu() + ' 200'" />
-    <path class="trilho" [attr.d]="arcos.nitro" /><path class="nitro" [class.ligado]="nitroLigado()" [attr.d]="arcos.nitro" pathLength="100" [attr.stroke-dasharray]="nitro() + ' 200'" />
-    <path class="anel" [attr.d]="arcos.anel" /><path class="corte" [attr.d]="arcos.corte" />
-    @for (m of marcas; track $index) {
+  <svg class="gauge" viewBox="0 0 280 280" role="img" [attr.aria-label]="speed() + ' km/h, gear ' + gear()">
+    <circle class="base" cx="140" cy="140" r="115" />
+    <path class="rail" [attr.d]="arcs.tyre" /><path class="tyre" [class.worn]="tyre() < 45" [attr.d]="arcs.tyre" pathLength="100" [attr.stroke-dasharray]="tyre() + ' 200'" />
+    <path class="rail" [attr.d]="arcs.nitro" /><path class="nitro" [class.on]="nitroOn()" [attr.d]="arcs.nitro" pathLength="100" [attr.stroke-dasharray]="nitro() + ' 200'" />
+    <path class="ring" [attr.d]="arcs.ring" /><path class="redline" [attr.d]="arcs.redline" />
+    @for (m of marks; track $index) {
       <line [attr.x1]="m.x1" [attr.y1]="m.y1" [attr.x2]="m.x2" [attr.y2]="m.y2" />
-      <text class="numero" [attr.x]="m.tx" [attr.y]="m.ty">{{ m.numero }}</text>
+      <text class="number" [attr.x]="m.tx" [attr.y]="m.ty">{{ m.number }}</text>
     }
-    <g class="visor" transform="translate(122 88)">
-      <rect width="36" height="24" rx="3" [class.trocar]="rotacao() > 90" /><path class="aceso" d="M5 17L10 8L15 17Z" />
-      <text x="25" y="18.5">{{ marcha() }}</text>
+    <g class="display" transform="translate(122 88)">
+      <rect width="36" height="24" rx="3" [class.shift]="rpm() > 90" /><path class="lit" d="M5 17L10 8L15 17Z" />
+      <text x="25" y="18.5">{{ gear() }}</text>
     </g>
-    <g class="visor" transform="translate(97 166)">
+    <g class="display" transform="translate(97 166)">
       <rect width="86" height="42" rx="4" />
-      @for (casa of visor(); track $index) {
+      @for (place of display(); track $index) {
         <g [attr.transform]="'translate(' + (7 + $index * 26) + ' 5)'">
-          @for (traco of tracos; track $index) { <path [attr.d]="traco" [class.aceso]="casa[$index]" /> }
+          @for (segment of segments; track $index) { <path [attr.d]="segment" [class.lit]="place[$index]" /> }
         </g>
       }
     </g>
-    <text class="legenda" x="140" y="226">KM/H</text>
-    <g class="agulha" [style.transform]="agulha()"><polygon points="138,158 139.2,38 140.8,38 142,158" /></g>
-    <circle class="miolo" cx="140" cy="140" r="8" />
-    <g class="icone" transform="translate(236 26)"><circle r="13" /><circle r="5.5" /><path d="M-13 0H-5.5M5.5 0H13M0 -13V-5.5M0 5.5V13" /></g>
-    <g class="icone gas" transform="translate(34 248)"><path d="M-3 -17H3V-12Q8 -10 8 -4V13Q8 16 5 16H-5Q-8 16 -8 13V-4Q-8 -10 -3 -12Z" /><path d="M-3.5 9V-3L3.5 9V-3" /></g>
+    <text class="caption" x="140" y="226">KM/H</text>
+    <g class="needle" [style.transform]="needle()"><polygon points="138,158 139.2,38 140.8,38 142,158" /></g>
+    <circle class="hub" cx="140" cy="140" r="8" />
+    <g class="icon" transform="translate(236 26)"><circle r="13" /><circle r="5.5" /><path d="M-13 0H-5.5M5.5 0H13M0 -13V-5.5M0 5.5V13" /></g>
+    <g class="icon gas" transform="translate(34 248)"><path d="M-3 -17H3V-12Q8 -10 8 -4V13Q8 16 5 16H-5Q-8 16 -8 13V-4Q-8 -10 -3 -12Z" /><path d="M-3.5 9V-3L3.5 9V-3" /></g>
   </svg>
 
-  @if (derrapando()) { <div class="manobra">Derrapagem<small>+ nitro</small></div> }
+  @if (drifting()) { <div class="maneuver">Drift<small>+ nitro</small></div> }
 
-  <svg class="mapa" viewBox="-1000 -1000 2000 2000" aria-label="Mapa">
-    <defs><clipPath id="redondo"><circle r="880" /></clipPath></defs>
-    <circle class="fundo" r="900" />
-    <g clip-path="url(#redondo)">
-      <g [attr.transform]="giroDoMapa()">
-        <polygon class="borda" [attr.points]="tracado()" /><polygon class="rua" [attr.points]="tracado()" />
-        <rect class="linha" [attr.x]="largada().x - 25" [attr.y]="largada().y - 75" width="50" height="150" />
-        @for (carro of noMapa(); track carro.numero) {
-          <polygon class="rival" points="0,-95 62,70 0,35 -62,70" [attr.transform]="carro.onde" />
+  <svg class="map" viewBox="-1000 -1000 2000 2000" aria-label="Map">
+    <defs><clipPath id="round"><circle r="880" /></clipPath></defs>
+    <circle class="base" r="900" />
+    <g clip-path="url(#round)">
+      <g [attr.transform]="mapSpin()">
+        <polygon class="edge" [attr.points]="layout()" /><polygon class="road" [attr.points]="layout()" />
+        <rect class="line" [attr.x]="startLine().x - 25" [attr.y]="startLine().y - 75" width="50" height="150" />
+        @for (car of onMap(); track car.number) {
+          <polygon class="rival" points="0,-95 62,70 0,35 -62,70" [attr.transform]="car.where" />
         }
       </g>
     </g>
-    <circle class="preto" r="895" /><circle class="aro" r="945" />
-    <polygon class="eu" points="0,-125 80,90 0,45 -80,90" />
+    <circle class="dark" r="895" /><circle class="rim" r="945" />
+    <polygon class="me" points="0,-125 80,90 0,45 -80,90" />
   </svg>
 
-  <div class="cantinho">
-    <button type="button" class="abrir" #abrir (click)="alternarPainel(abrir)">
-      {{ painelAberto() ? 'Fechar bastidores' : 'Bastidores' }}
+  <div class="top-left">
+    <button type="button" class="toggle" #toggle (click)="togglePanel(toggle)">
+      {{ panelOpen() ? 'Close backstage' : 'Backstage' }}
     </button>
-    <button type="button" class="abrir" (click)="pausar()"><kbd>Esc</kbd> Pausa</button>
+    <button type="button" class="toggle" (click)="pause()"><kbd>Esc</kbd> Pause</button>
   </div>
 }
 
-@if (aviso()) {
-  <div class="aviso">{{ aviso() }}</div>
-} @else if (avisoBox()) {
-  <div class="aviso">{{ avisoBox() }}</div>
+@if (notice()) {
+  <div class="notice">{{ notice() }}</div>
+} @else if (pitNotice()) {
+  <div class="notice">{{ pitNotice() }}</div>
 }
-@if (destaque()) {
-  <div class="destaque"><span>{{ destaque() }}</span></div>
+@if (highlight()) {
+  <div class="highlight"><span>{{ highlight() }}</span></div>
 }
-@if (podio().length) {
-  <div class="fim">
-    <section class="cantos">
-      <h1 class="marca">fim de corrida</h1>
-      <h2>{{ colocado() === 1 ? 'Vitória' : colocado() + 'º lugar' }}</h2>
+@if (podium().length) {
+  <div class="finish">
+    <section class="corners">
+      <h1 class="brand">race over</h1>
+      <h2>{{ place() === 1 ? 'Victory' : 'Position ' + place() }}</h2>
       <ol>
-        @for (piloto of podio(); track piloto.lugar) {
-          <li [class.eu]="piloto.numero === 0"><b>{{ piloto.lugar }}</b><span>{{ piloto.nome }}</span><small>{{ piloto.distancia }}</small></li>
+        @for (driver of podium(); track driver.rank) {
+          <li [class.me]="driver.number === 0"><b>{{ driver.rank }}</b><span>{{ driver.name }}</span><small>{{ driver.distance }}</small></li>
         }
       </ol>
-      <button type="button" class="largar" (click)="correrDeNovo()">Correr de novo</button>
-      <button type="button" class="simples" (click)="voltarAoMenu()">Voltar ao menu</button>
+      <button type="button" class="start" (click)="raceAgain()">Race again</button>
+      <button type="button" class="plain" (click)="backToMenu()">Back to menu</button>
     </section>
   </div>
 }
-@if (emPausa()) {
-  <div class="fim pausa">
-    <section class="cantos">
-      <small>{{ colocado() }}º de {{ total() }} · volta {{ voltaAtual() }}/{{ voltasDaProva() }} · {{ tempo() }}</small>
-      <h1 class="marca">pausa</h1>
-      <button type="button" class="largar" (click)="continuar()"><kbd>Esc</kbd> Continuar</button>
-      <button type="button" class="simples" (click)="correrDeNovo()">Recomeçar</button>
-      <button type="button" class="simples" (click)="trocarGraficos()">Gráficos: <b>{{ graficos().nome }}</b></button>
-      <button type="button" class="simples" (click)="voltarAoMenu()">Voltar ao menu</button>
+@if (paused()) {
+  <div class="finish paused">
+    <section class="corners">
+      <small>Position {{ place() }} of {{ total() }} · lap {{ currentLap() }}/{{ raceLaps() }} · {{ time() }}</small>
+      <h1 class="brand">paused</h1>
+      <button type="button" class="start" (click)="resume()"><kbd>Esc</kbd> Resume</button>
+      <button type="button" class="plain" (click)="raceAgain()">Restart</button>
+      <button type="button" class="plain" (click)="changeGraphics()">Graphics: <b>{{ graphics().name }}</b></button>
+      <button type="button" class="plain" (click)="backToMenu()">Back to menu</button>
     </section>
   </div>
 }
-@if (painelAberto()) {
-  <aside class="painel">
-    <button type="button" #pausa (click)="alternarPausa(pausa)">
-      {{ pausado() ? 'Continuar' : 'Pausar' }}
+@if (panelOpen()) {
+  <aside class="panel">
+    <button type="button" #pauseButton (click)="togglePanelPause(pauseButton)">
+      {{ panelPaused() ? 'Resume' : 'Pause' }}
     </button>
-    @for (passo of passos(); track passo.numero) {
-      <article [class]="passo.ferramenta">
-        <small>{{ passo.ferramenta }} &middot; {{ passo.assunto }}</small>
-        <strong>{{ passo.titulo }}</strong>
-        <p>{{ passo.explicacao }}</p>
+    @for (step of steps(); track step.number) {
+      <article [class]="step.tool">
+        <small>{{ step.tool }} &middot; {{ step.subject }}</small>
+        <strong>{{ step.title }}</strong>
+        <p>{{ step.explanation }}</p>
       </article>
     } @empty {
-      <p>Esperando os próximos eventos...</p>
+      <p>Waiting for the next events...</p>
     }
   </aside>
 }

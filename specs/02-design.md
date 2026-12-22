@@ -1,88 +1,89 @@
 # Design
 
-## A ideia em uma frase
-Os carros **avisam** o que está acontecendo, e outros programas **reagem**.
+## The idea in one sentence
+Cars **announce** what is happening, and other programs **react**.
 
-## Front e back
+## Front end and back end
 ```mermaid
 flowchart LR
-    A[Angular: Canvas e teclado] -->|comandos| S[Spring Boot]
-    S -->|posição dos carros| A
+    A[Angular: Canvas and keyboard] -->|controls| S[Spring Boot]
+    S -->|car positions| A
 ```
-O Java é o dono da corrida: calcula o movimento e envia o estado para o navegador
-por WebSocket. Assim as regras existem em um lugar só.
+Java owns the race: it computes the movement and sends the state to the browser over
+WebSocket. This way the rules exist in a single place.
 
-O Canvas é desenhado fora da detecção de mudanças do Angular, para a animação não
-fazer o framework revisar a tela inteira a cada quadro.
+The Canvas is drawn outside Angular's change detection, so the animation does not make
+the framework check the whole screen on every frame.
 
-## Visão geral
+## Overview
 ```mermaid
 flowchart LR
-    C[Carros] -->|telemetria| F1[fila na memória]
-    C -->|pedido de pit stop| F2[fila na memória]
-    F1 --> K[(Kafka: corrida.telemetria)]
-    F2 --> R[(RabbitMQ: corrida.boxes)]
-    K --> P[Classificação]
-    K --> FI[Fiscal]
-    R --> M[Mecânicos]
-    M -->|carro pronto| RP[(corrida.boxes.prontos)]
+    C[Cars] -->|telemetry| F1[in-memory queue]
+    C -->|pit stop request| F2[in-memory queue]
+    F1 --> K[(Kafka: race.telemetry)]
+    F2 --> R[(RabbitMQ: race.pits)]
+    K --> P[Standings]
+    K --> FI[Referee]
+    R --> M[Mechanics]
+    M -->|car ready| RP[(race.pits.done)]
     RP --> C
-    M -->|falhou 2 vezes| D[(fila de mortas)]
+    M -->|failed twice| D[(race.pits.dead)]
 ```
 
-## As peças
-| Peça | Comparação |
+## The parts
+| Part | Comparison |
 |---|---|
-| Carro | quem faz o pedido e conta o que está fazendo |
-| Fila na memória | o rádio que guarda o recado até ser enviado |
-| Kafka | o diário da prova: ler não apaga |
-| RabbitMQ | a fila do box: atendido, sai |
-| Fiscal | o juiz que revê o diário |
+| Car | makes the request and tells what it is doing |
+| In-memory queue | the radio that holds the message until it is sent |
+| Kafka | the race diary: reading does not erase |
+| RabbitMQ | the pit queue: once served, it leaves |
+| Referee | the judge who reviews the diary |
 
-## Concorrência na corrida
-Cada carro robô decide a direção em sua própria thread. A tela nunca lê um carro
-pela metade: cada thread publica uma foto imutável do estado (`record` dentro de
-um `AtomicReference`), e a tela só lê a foto.
+## Concurrency in the race
+Each bot car decides where to go in its own thread. The screen never reads a half-updated
+car: each thread publishes an immutable snapshot of the state (a `record` inside an
+`AtomicReference`), and the screen only reads the snapshot.
 
-## Camadas do código
-| Pacote | Responsabilidade | Depende de |
+## Code layers
+| Package | Responsibility | Depends on |
 |---|---|---|
-| `corrida` | pista, carros e regras | `eventos` |
-| `web` | WebSocket: recebe comandos e envia o estado | `corrida` |
-| `eventos` | o que é um evento e a interface de publicação | nada |
-| `mensageria` | fila em memória, Kafka e RabbitMQ | `eventos` |
-| `classificacao`, `fiscal`, `boxes` | programas consumidores | `eventos` |
-| `simulador` | carga sem tela | `eventos` |
+| `race` | track, cars and rules | `events` |
+| `web` | WebSocket: receives controls and sends the state | `race` |
+| `events` | what an event is, and the publishing interface | nothing |
+| `messaging` | in-memory queue and Kafka | `events` |
+| `standings`, `referee`, `pits` | consumer programs, and the RabbitMQ pit | `events` |
+| `backstage` | the steps shown on the panel | `events` |
+| `simulator` | load with no screen | `events` |
 
-O Fiscal também consulta a `Pista`, para saber onde é calçada.
+The Referee also asks the `Track` where the sidewalk is.
 
-## Decisões
-| Decisão | Motivo | O que se aprende |
+## Decisions
+| Decision | Reason | What you learn |
 |---|---|---|
-| Fila em memória limitada | a rede não trava a corrida | produtor e consumidor, contrapressão |
-| Número do carro como chave no Kafka | os eventos de um carro ficam em ordem | partições |
-| Classificação e Fiscal em grupos diferentes | os dois recebem tudo | grupos de consumidores |
-| Confirmação manual e um pedido por vez | o pit stop só sai da fila depois de feito | ack e reentrega |
-| Um canal RabbitMQ por thread | canais não devem ser divididos | segurança entre threads |
+| Bounded in-memory queue | the network does not freeze the race | producer and consumer, backpressure |
+| Race and car number as the Kafka key | the events of one car stay in order | partitions |
+| Standings and Referee in different groups | both receive everything | consumer groups |
+| Manual ack and one request at a time | a pit stop only leaves the queue once done | ack and redelivery |
+| One RabbitMQ channel per thread | channels should not be shared | thread safety |
 
-## Base técnica
-| Parte | Ferramentas |
+## Technical base
+| Part | Tools |
 |---|---|
-| `backend/` | Java 17 ou mais novo, Spring Boot, Maven, JUnit |
-| `frontend/` | Angular 21, TypeScript, Three.js (3D em um Canvas) |
-| servidores | Docker Compose |
+| `backend/` | Java 17 or newer, Spring Boot, Maven, JUnit |
+| `frontend/` | Angular 21, TypeScript, Three.js (3D on a Canvas) |
+| servers | Docker Compose |
 
-## Glossário
-- **WebSocket:** conexão que fica aberta para os dois lados enviarem mensagens.
-- **Telemetria:** dados que o carro envia sem parar.
-- **Thread:** uma linha de execução.
-- **Ack:** a confirmação "terminei".
-- **Partição:** uma divisão do histórico do Kafka.
-- **Offset:** a posição de leitura no histórico.
-- **Grupo de consumidores:** programas que dividem a leitura entre si.
-- **Fila de mortas:** onde ficam os pedidos que falharam.
+## Glossary
+- **WebSocket:** a connection that stays open so both sides can send messages.
+- **Telemetry:** data the car sends all the time.
+- **Thread:** a line of execution.
+- **Ack:** the "I am done" confirmation.
+- **Partition:** a division of the Kafka history.
+- **Offset:** the reading position in the history.
+- **Consumer group:** programs that split the reading among themselves.
+- **Dead letter queue:** where failed requests end up.
 
-## Bastidores
-Fiscal e Classificação avisam, no tópico `corrida.retornos`, que leram um evento
-marcado. Os mecânicos avisam cada passo pela fila de respostas. O front consulta
-`/api/bastidores`.
+## Backstage
+The Referee and the Standings report, on the `race.receipts` topic, that they read a
+marked event. The mechanics report each step through the reply queue. The front end asks
+`/api/backstage`.

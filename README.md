@@ -1,42 +1,103 @@
 # Corrida Faísca
 
-Projeto em Java para estudar concorrência, RabbitMQ e Kafka com um jogo de corrida.
-Desenvolvimento guiado por especificação: veja `specs/`.
+Uma corrida 3D no navegador, feita para **estudar concorrência, Kafka e RabbitMQ**.
+Você dirige contra 10 robôs, e o que acontece na pista vira mensagens que outros
+programas leem e atendem.
+
+## O que tem
+
+| Parte | O que faz | Conceito |
+|---|---|---|
+| Corrida | circuito próprio, 3 voltas, batidas, ré, pódio | threads, estado imutável |
+| Telemetria | cada carro avisa posição e velocidade | fila em memória, Kafka |
+| Classificação | refaz o resultado lendo o histórico | replay |
+| Fiscal | aponta atalhos e velocidades impossíveis | grupos e offsets |
+| Box | pit stop atendido por mecânicos | RabbitMQ, ack, fila de mortas |
+| Simulador | milhares de carros sem tela | carga e medição |
+| Bastidores | painel com o caminho de cada evento | visualização |
+
+```
+Angular  <── WebSocket ──>  Spring Boot
+                               │
+              fila em memória ─┼──> Kafka ──> Classificação
+                               │         └──> Fiscal
+                               └──> RabbitMQ ──> Mecânicos ──> resposta
+```
+
+## O que instalar
+- Java 17 ou mais novo e Maven
+- Node 20.19+, 22.12+ ou 24+, com npm
+- Docker com Docker Compose
 
 ## Como rodar
 
-Precisa do Java 17 ou mais novo, do Maven e do Docker.
+Use um terminal para cada passo, começando na pasta do projeto.
+
+**1. Kafka e RabbitMQ**
+
+    docker compose up -d --wait
+
+**2. Back (porta 8080)**
 
     cd backend
-    mvn test                 # roda os testes
-    mvn spring-boot:run      # sobe o servidor em http://localhost:8080
+    mvn spring-boot:run
 
-Na raiz do projeto, `docker compose up -d` sobe o Kafka e o RabbitMQ (usados nas
-próximas etapas). Em outro terminal, o front (abra http://localhost:4200):
+**3. Front (porta 4200)**
 
     cd frontend
-    npm install              # só na primeira vez
+    npm install        # só na primeira vez
     npm start
 
-Para ver a classificação montada a partir do Kafka (em `backend/`):
+**4. Mecânicos do box** (sem eles, o carro espera 10 s e sai com o pneu velho)
 
-    mvn -q compile exec:java -Dexec.mainClass=faisca.classificacao.Classificacao
+    cd backend
+    mvn -q compile exec:java -Dexec.mainClass=faisca.boxes.Mecanicos
 
-O Fiscal aponta irregularidades, e o Trapaceiro envia eventos falsos para testá-lo:
+Abra **http://localhost:4200**.
 
-    mvn -q compile exec:java -Dexec.mainClass=faisca.fiscal.Fiscal
-    mvn -q exec:java -Dexec.mainClass=faisca.fiscal.Trapaceiro
+| Tecla | Ação |
+|---|---|
+| ↑ ou W | acelerar |
+| ↓ ou S | frear e dar ré |
+| ← → ou A D | virar |
+| B | chamar o box (para ao completar a volta) |
 
-Os mecânicos do box (sem eles, o carro espera 10 s e sai com o pneu velho).
-Argumentos: quantidade e chance de falha em %:
+## Programas opcionais
 
-    mvn -q compile exec:java -Dexec.mainClass=faisca.boxes.Mecanicos -Dexec.args="3 20"
+Todos rodam dentro de `backend/`, com `mvn -q compile exec:java -Dexec.mainClass=...`:
 
-O botão **Bastidores**, no jogo, mostra o caminho dos eventos. Para aparecerem as
-leituras, deixe o Fiscal ou a Classificação rodando.
+| Classe | Para quê |
+|---|---|
+| `faisca.classificacao.Classificacao` | classificação lida do Kafka |
+| `faisca.fiscal.Fiscal` | juiz da prova |
+| `faisca.fiscal.Trapaceiro` | envia eventos falsos para o Fiscal pegar |
+| `faisca.simulador.Simulador` | medição de carga; `-Dexec.args=simples` ou `kafka` |
 
-Tecla B chama o box. Painel das filas: http://localhost:15672 (guest / guest).
+Painel do RabbitMQ: http://localhost:15672 (usuário e senha `guest`, só para uso local).
 
-Setas ou WASD: acelerar, virar e frear (segurando o freio, o carro dá ré).
+## Testes
 
-Para entender como tudo foi feito: `docs/guia-de-estudo.md`.
+    cd backend
+    mvn test
+
+## Missões de estudo
+
+| Missão | Faça | Observe e responda |
+|---|---|---|
+| 1. Fila no box | rode os mecânicos com `-Dexec.args="1 0"` | Quantos pedidos esperam? Quantos carros desistem? Por quê? |
+| 2. Fila de mortas | `-Dexec.args="3 100"` | Quantas tentativas cada pedido teve? |
+| 3. Mecânico que some | feche os mecânicos durante uma troca e abra de novo | O que acontece com o pedido sem ack? |
+| 4. Kafka fora | `docker compose stop kafka` durante a corrida | A corrida trava? Veja `/api/telemetria`. |
+| 5. Fiscal atrasado | feche o Fiscal, corra, e abra | De onde ele continua? |
+| 6. Replay | feche e abra a Classificação | Por que o resultado se repete? |
+| 7. Carga | rode o Simulador sem argumento, com `simples` e com `kafka` | Onde cada versão falha? |
+
+Depois da missão 4: `docker compose up -d --wait`.
+
+## Para parar
+Ctrl+C em cada terminal e `docker compose stop`.
+
+## Mais informações
+- [`docs/entrevista.md`](docs/entrevista.md): como explicar o projeto
+- [`docs/guia-de-estudo.md`](docs/guia-de-estudo.md): o passo a passo, com medições
+- [`specs/`](specs/): requisitos, design e tarefas

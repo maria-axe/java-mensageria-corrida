@@ -26,7 +26,7 @@ está no histórico do Git.
 
 ## Etapa 4: mostrar
 - [x] T9 Painel de bastidores (E1 a E3). Verificar: acompanhar um pit stop.
-- [ ] T10 Missões de estudo no README.
+- [x] T10 Missões de estudo no README.
 
 ## Melhorias para depois
 - [ ] Circuito maior com tema de um país, mapa e minimapa (C6, C7).

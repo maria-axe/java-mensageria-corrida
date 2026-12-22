@@ -1,0 +1,90 @@
+package faisca.web;
+
+import faisca.corrida.Comandos;
+import faisca.corrida.Corrida;
+import faisca.corrida.Foto;
+import jakarta.annotation.PreDestroy;
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import org.springframework.stereotype.Component;
+import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.TextMessage;
+import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.handler.TextWebSocketHandler;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Cada navegador conectado ganha uma corrida. A thread do WebSocket recebe os
+ * comandos, a do relógio move o seu carro e envia o estado, e cada robô tem a sua.
+ */
+@Component
+public class CorridaSocket extends TextWebSocketHandler {
+
+    /** Os carros vêm em ordem de classificação; o seu é o de número 0. */
+    public record Estado(int contagem, int voltasDaProva, boolean encerrada,
+                         List<Foto> carros) { }
+
+    private static final class Piloto {
+        final Corrida corrida = new Corrida(10, 3000);
+        volatile Comandos comandos =                     // escrito por uma, lido por outra
+                new Comandos(false, false, false, false);
+    }
+
+    private final Map<WebSocketSession, Piloto> pilotos = new ConcurrentHashMap<>();
+    private final ScheduledExecutorService relogio = Executors.newSingleThreadScheduledExecutor();
+    private final JsonMapper json;
+
+    public CorridaSocket(JsonMapper json) {
+        this.json = json;
+        relogio.scheduleAtFixedRate(this::passo, 0, 16, TimeUnit.MILLISECONDS);
+    }
+
+    @Override
+    public void afterConnectionEstablished(WebSocketSession sessao) {
+        pilotos.put(sessao, new Piloto());
+    }
+
+    @Override
+    protected void handleTextMessage(WebSocketSession sessao, TextMessage mensagem) {
+        Piloto piloto = pilotos.get(sessao);
+        if (piloto != null) {
+            piloto.comandos = json.readValue(mensagem.getPayload(), Comandos.class);
+        }
+    }
+
+    @Override
+    public void afterConnectionClosed(WebSocketSession sessao, CloseStatus status) {
+        remover(sessao);
+    }
+
+    private void remover(WebSocketSession sessao) {
+        Piloto piloto = pilotos.remove(sessao);
+        if (piloto != null) piloto.corrida.close(); // encerra as threads dos robôs
+    }
+
+    private void passo() {
+        pilotos.forEach((sessao, piloto) -> {
+            try {
+                Corrida corrida = piloto.corrida;
+                corrida.moverJogador(piloto.comandos);
+                boolean encerrada = corrida.encerrada(); // antes da classificação
+                sessao.sendMessage(new TextMessage(json.writeValueAsString(new Estado(
+                        corrida.segundosParaLargar(), Corrida.VOLTAS, encerrada,
+                        corrida.classificacao()))));
+            } catch (IOException | RuntimeException e) {
+                remover(sessao); // um erro aqui não pode parar o relógio
+            }
+        });
+    }
+
+    @PreDestroy
+    void desligar() {
+        relogio.shutdownNow();
+        pilotos.values().forEach(p -> p.corrida.close());
+    }
+}

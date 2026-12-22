@@ -1,0 +1,17 @@
+<canvas #tela></canvas>
+<div class="placar">{{ posicao() }} &middot; Voltas {{ voltas() }}/3 &middot; Velocidade {{ velocidade() }}</div>
+@if (aviso()) {
+  <div class="aviso">{{ aviso() }}</div>
+}
+@if (destaque()) {
+  <div class="destaque">{{ destaque() }}</div>
+}
+@if (podio().length) {
+  <div class="podio">
+    <h1>Fim de corrida</h1>
+    @for (piloto of podio(); track piloto.lugar) {
+      <p><span class="cor" [style.background]="piloto.cor"></span>{{ piloto.lugar }}º {{ piloto.nome }}</p>
+    }
+    <button type="button" (click)="correrDeNovo()">Correr de novo</button>
+  </div>
+}

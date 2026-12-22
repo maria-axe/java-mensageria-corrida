@@ -25,7 +25,7 @@ está no histórico do Git.
 - [x] T8 Box no RabbitMQ (C5, R4, A1, A4, A5). Verificar: forçar falha e desligar.
 
 ## Etapa 4: mostrar
-- [ ] T9 Painel de bastidores (E1 a E3). Verificar: acompanhar um pit stop.
+- [x] T9 Painel de bastidores (E1 a E3). Verificar: acompanhar um pit stop.
 - [ ] T10 Missões de estudo no README.
 
 ## Melhorias para depois

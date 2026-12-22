@@ -18,3 +18,22 @@
 @if (avisoBox()) {
   <div class="aviso">{{ avisoBox() }}</div>
 }
+<button type="button" class="abrir" #abrir (click)="alternarPainel(abrir)">
+  {{ painelAberto() ? 'Fechar bastidores' : 'Bastidores' }}
+</button>
+@if (painelAberto()) {
+  <aside class="painel">
+    <button type="button" #pausa (click)="alternarPausa(pausa)">
+      {{ pausado() ? 'Continuar' : 'Pausar' }}
+    </button>
+    @for (passo of passos(); track passo.numero) {
+      <article [class]="passo.ferramenta">
+        <small>{{ passo.ferramenta }} &middot; {{ passo.assunto }}</small>
+        <strong>{{ passo.titulo }}</strong>
+        <p>{{ passo.explicacao }}</p>
+      </article>
+    } @empty {
+      <p>Esperando os próximos eventos...</p>
+    }
+  </aside>
+}

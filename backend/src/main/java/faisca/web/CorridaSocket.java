@@ -1,6 +1,8 @@
 package faisca.web;
 
+import faisca.bastidores.Bastidores;
 import faisca.boxes.BoxRabbit;
+import faisca.eventos.Evento;
 import faisca.corrida.Comandos;
 import faisca.corrida.Corrida;
 import faisca.corrida.Foto;
@@ -42,13 +44,27 @@ public class CorridaSocket extends TextWebSocketHandler {
     private final ScheduledExecutorService relogio = Executors.newSingleThreadScheduledExecutor();
     private final JsonMapper json;
     // um só produtor para todas as corridas, atrás de uma fila em memória
-    private final BoxRabbit box = new BoxRabbit();
-    private final PublicadorKafka kafka = new PublicadorKafka();
-    private final FilaDeEnvio fila = new FilaDeEnvio(1000, 1, kafka);
+    private final Bastidores bastidores;
+    private final BoxRabbit box;
+    private final PublicadorKafka kafka;
+    private final FilaDeEnvio fila;
 
-    public CorridaSocket(JsonMapper json) {
+    public CorridaSocket(JsonMapper json, Bastidores bastidores) {
         this.json = json;
+        this.bastidores = bastidores;
+        this.box = new BoxRabbit(bastidores);
+        this.kafka = new PublicadorKafka(bastidores);
+        this.fila = new FilaDeEnvio(1000, 1, kafka);
         relogio.scheduleAtFixedRate(this::passo, 0, 16, TimeUnit.MILLISECONDS);
+    }
+
+    private boolean enviarTelemetria(Evento evento) {
+        // marca antes de enfileirar, para a marca existir quando a outra thread pegar
+        if (bastidores.escolher(evento)) {
+            bastidores.anotar("Fila", "Telemetria", "Seu carro avisou onde está",
+                    "O aviso entra na fila em memória, e a corrida segue sem esperar.");
+        }
+        return fila.publicar(evento);
     }
 
     public PublicadorKafka kafka() {
@@ -62,7 +78,7 @@ public class CorridaSocket extends TextWebSocketHandler {
     @Override
     public void afterConnectionEstablished(WebSocketSession sessao) {
         Piloto piloto = new Piloto();
-        piloto.corrida.aoPublicar(fila);
+        piloto.corrida.aoPublicar(this::enviarTelemetria);
         piloto.corrida.usarBox(box);
         pilotos.put(sessao, piloto);
     }

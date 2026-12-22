@@ -81,3 +81,8 @@ O Fiscal também consulta a `Pista`, para saber onde é grama.
 - **Offset:** a posição de leitura no histórico.
 - **Grupo de consumidores:** programas que dividem a leitura entre si.
 - **Fila de mortas:** onde ficam os pedidos que falharam.
+
+## Bastidores
+Fiscal e Classificação avisam, no tópico `corrida.retornos`, que leram um evento
+marcado. Os mecânicos avisam cada passo pela fila de respostas. O front consulta
+`/api/bastidores`.

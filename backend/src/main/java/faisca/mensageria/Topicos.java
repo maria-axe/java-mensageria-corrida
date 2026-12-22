@@ -6,4 +6,5 @@ public final class Topicos {
 
     public static final String SERVIDOR = "localhost:9092";
     public static final String TELEMETRIA = "corrida.telemetria";
+    public static final String RETORNOS = "corrida.retornos";
 }

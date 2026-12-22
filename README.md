@@ -32,6 +32,9 @@ Argumentos: quantidade e chance de falha em %:
 
     mvn -q compile exec:java -Dexec.mainClass=faisca.boxes.Mecanicos -Dexec.args="3 20"
 
+O botão **Bastidores**, no jogo, mostra o caminho dos eventos. Para aparecerem as
+leituras, deixe o Fiscal ou a Classificação rodando.
+
 Tecla B chama o box. Painel das filas: http://localhost:15672 (guest / guest).
 
 Setas ou WASD: acelerar, virar e frear (segurando o freio, o carro dá ré).

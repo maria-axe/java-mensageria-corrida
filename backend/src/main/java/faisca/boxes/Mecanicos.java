@@ -34,6 +34,12 @@ public class Mecanicos {
         System.out.println(quantos + " mecânicos no box. (Ctrl+C para sair)");
     }
 
+    private static void avisar(Channel canal, String tipo, String nome, String pedido)
+            throws java.io.IOException {
+        canal.basicPublish("", Filas.PRONTOS, MessageProperties.PERSISTENT_TEXT_PLAIN,
+                String.join(";", tipo, nome, pedido).getBytes(StandardCharsets.UTF_8));
+    }
+
     private static void contratar(Connection conexao, String nome, int chance) throws Exception {
         Channel canal = conexao.createChannel(); // um canal por mecânico
         Filas.declarar(canal);
@@ -43,6 +49,7 @@ public class Mecanicos {
             long id = entrega.getEnvelope().getDeliveryTag();
             String pedido = new String(entrega.getBody(), StandardCharsets.UTF_8);
             System.out.println(nome + ": trocando pneus " + pedido);
+            avisar(canal, "PEGOU", nome, pedido);
             try {
                 Thread.sleep(TROCA_MS);
             } catch (InterruptedException e) {
@@ -52,17 +59,18 @@ public class Mecanicos {
             boolean falhou = ThreadLocalRandom.current().nextInt(100) < chance;
             switch (decidir(falhou, entrega.getEnvelope().isRedeliver())) {
                 case PRONTO -> {
-                    canal.basicPublish("", Filas.PRONTOS, MessageProperties.PERSISTENT_TEXT_PLAIN,
-                            entrega.getBody());
+                    avisar(canal, "PRONTO", nome, pedido);
                     canal.basicAck(id, false); // confirma só depois de responder
                     System.out.println(nome + ": pronto " + pedido);
                 }
                 case TENTAR_DE_NOVO -> {
                     System.out.println(nome + ": a porca emperrou, volta para a fila " + pedido);
+                    avisar(canal, "FALHOU", nome, pedido);
                     canal.basicNack(id, false, true);
                 }
                 case DESISTIR -> {
                     System.out.println(nome + ": falhou de novo, fila de mortas " + pedido);
+                    avisar(canal, "MORTA", nome, pedido);
                     canal.basicNack(id, false, false);
                 }
             }

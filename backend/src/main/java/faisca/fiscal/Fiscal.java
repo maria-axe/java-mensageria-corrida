@@ -1,6 +1,7 @@
 package faisca.fiscal;
 
 import faisca.eventos.Evento;
+import faisca.mensageria.Retornos;
 import faisca.mensageria.Topicos;
 import java.time.Duration;
 import java.util.List;
@@ -24,7 +25,8 @@ public class Fiscal {
         Regras regras = new Regras();
         long analisados = 0;
         int semNovidade = 0;
-        try (var consumidor = new KafkaConsumer<>(p, new StringDeserializer(), new StringDeserializer())) {
+        try (var consumidor = new KafkaConsumer<>(p, new StringDeserializer(), new StringDeserializer());
+             var retornos = new Retornos()) {
             consumidor.subscribe(List.of(Topicos.TELEMETRIA));
             System.out.println("Fiscal de olho na prova... (Ctrl+C para sair)");
             while (!umaVez || semNovidade < 10) {
@@ -35,6 +37,7 @@ public class Fiscal {
                     if (e.prova().startsWith("sim-")) continue; // o simulador não tem posição
                     analisados++;
                     regras.analisar(e).forEach(falta -> System.out.println("FALTA  " + falta));
+                    retornos.avisarSeMarcado("Fiscal", r);
                 }
                 if (!registros.isEmpty()) consumidor.commitSync(); // só depois de analisar
             }

@@ -1,6 +1,8 @@
 package faisca.mensageria;
 
+import faisca.bastidores.Bastidores;
 import faisca.eventos.Evento;
+import java.nio.charset.StandardCharsets;
 import faisca.eventos.Publicador;
 import java.time.Duration;
 import java.util.Properties;
@@ -18,7 +20,14 @@ public class PublicadorKafka implements Publicador, AutoCloseable {
     private final LongAdder confirmados = new LongAdder();
     private final LongAdder falhas = new LongAdder();
 
+    private final Bastidores bastidores;
+
     public PublicadorKafka() {
+        this(new Bastidores()); // ninguém olhando
+    }
+
+    public PublicadorKafka(Bastidores bastidores) {
+        this.bastidores = bastidores;
         Properties p = new Properties();
         p.put("bootstrap.servers", Topicos.SERVIDOR);
         p.put("max.block.ms", "1000");        // quanto o send pode esperar
@@ -32,15 +41,33 @@ public class PublicadorKafka implements Publicador, AutoCloseable {
     public boolean publicar(Evento evento) {
         // mesma chave, mesma partição: os eventos de um carro ficam em ordem
         String chave = evento.prova() + "-" + evento.carro();
+        var registro = new ProducerRecord<>(Topicos.TELEMETRIA, chave, evento.paraTexto());
+        String marca = Bastidores.marca(evento);
+        boolean acompanhar = evento.carro() == 0 && bastidores.marcado(marca);
+        if (acompanhar) {
+            registro.headers().add(Retornos.CABECALHO, marca.getBytes(StandardCharsets.UTF_8));
+        }
         try {
-            produtor.send(new ProducerRecord<>(Topicos.TELEMETRIA, chave, evento.paraTexto()),
-                    (metadados, erro) -> {
-                        if (erro == null) confirmados.increment();
-                        else falhas.increment();
-                    });
+            produtor.send(registro, (metadados, erro) -> {
+                if (erro == null) confirmados.increment();
+                else falhas.increment();
+                if (!acompanhar) return;
+                if (erro == null) {
+                    bastidores.anotar("Kafka", "Telemetria", "Kafka gravou o aviso",
+                            "Partição " + metadados.partition() + ", offset " + metadados.offset()
+                                    + ". Fica guardado no histórico.");
+                } else {
+                    bastidores.anotar("Kafka", "Telemetria", "O aviso não foi gravado",
+                            "O Kafka não respondeu. A corrida continua mesmo assim.");
+                }
+            });
             return true;
         } catch (RuntimeException e) {
             falhas.increment();
+            if (acompanhar) {
+                bastidores.anotar("Kafka", "Telemetria", "O aviso não saiu",
+                        "O Kafka está fora do ar. A corrida continua mesmo assim.");
+            }
             return false;
         }
     }

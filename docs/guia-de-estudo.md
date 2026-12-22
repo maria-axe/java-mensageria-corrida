@@ -215,3 +215,16 @@ alguns se perderam.
 **Experimentos:** rode 1 mecânico e veja a fila crescer no painel; rode com
 `"3 100"` e veja as mortas; feche os mecânicos, corra, e depois abra para ver os
 pedidos atrasados serem atendidos sem efeito.
+
+### T9: painel de bastidores
+| Parte | O que faz |
+|---|---|
+| `Bastidores` | guarda os últimos 200 passos; métodos `synchronized`, pois várias threads anotam |
+| cabeçalho do Kafka | marca um aviso seu a cada 3 s, sem mudar o conteúdo |
+| `corrida.retornos` | Fiscal e Classificação avisam que leram o aviso marcado |
+| `EscutaRetornos` | uma thread só para esse consumidor (ele não é seguro entre threads) |
+| avisos do mecânico | pegou, falhou, mortas e pronto, pela fila de respostas |
+| front | pergunta a cada 500 ms o que há de novo; pausar só para de perguntar |
+
+**Problema encontrado:** o `ng serve` ficou servindo uma versão antiga depois que
+removemos pacotes com ele rodando. Reiniciar resolveu.

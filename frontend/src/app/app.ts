@@ -9,6 +9,11 @@ const TECLAS: Record<string, 'acelerar' | 'frear' | 'esquerda' | 'direita' | 'bo
   ArrowRight: 'direita', KeyD: 'direita',
 };
 
+interface Passo {
+  numero: number; hora: number; ferramenta: string; assunto: string;
+  titulo: string; explicacao: string;
+}
+
 @Component({
   selector: 'app-root',
   templateUrl: './app.html',
@@ -33,6 +38,12 @@ export class App implements OnDestroy {
   readonly posicao = signal('');
   readonly pneu = signal(100);
   readonly avisoBox = signal('');
+  readonly painelAberto = signal(false);
+  readonly pausado = signal(false);
+  readonly passos = signal<Passo[]>([]);
+  private ultimoPasso = 0;
+  private buscando = false;
+  private readonly relogio = setInterval(() => void this.buscarPassos(), 500);
   readonly destaque = signal('');
   readonly podio = signal<{ lugar: number; nome: string; cor: string }[]>([]);
   readonly velocidade = signal(0);
@@ -100,6 +111,34 @@ export class App implements OnDestroy {
     }
   }
 
+  alternarPainel(botao: HTMLElement): void {
+    this.painelAberto.update((aberto) => !aberto);
+    botao.blur(); // devolve o teclado para a corrida
+  }
+
+  alternarPausa(botao: HTMLElement): void {
+    this.pausado.update((p) => !p);
+    botao.blur();
+  }
+
+  private async buscarPassos(): Promise<void> {
+    if (!this.painelAberto() || this.pausado() || this.buscando) return;
+    this.buscando = true;
+    try {
+      const resposta = await fetch(`/api/bastidores?desde=${this.ultimoPasso}`);
+      const novos: Passo[] = resposta.ok ? await resposta.json() : [];
+      if (novos.length && !this.pausado()) {
+        this.ultimoPasso = novos[novos.length - 1].numero;
+        // o mais novo em cima
+        this.passos.update((antigos) => [...novos.reverse(), ...antigos].slice(0, 40));
+      }
+    } catch {
+      // servidor fora: o aviso de conexão já aparece na tela
+    } finally {
+      this.buscando = false;
+    }
+  }
+
   correrDeNovo(): void {
     location.reload();
   }
@@ -121,6 +160,7 @@ export class App implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    clearInterval(this.relogio);
     cancelAnimationFrame(this.quadro);
     this.socket?.close();
     this.cena?.destruir();

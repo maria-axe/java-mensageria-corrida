@@ -1,6 +1,7 @@
 package faisca.classificacao;
 
 import faisca.eventos.Evento;
+import faisca.mensageria.Retornos;
 import faisca.mensageria.Topicos;
 import java.time.Duration;
 import java.util.List;
@@ -28,7 +29,8 @@ public class Classificacao {
 
         Tabela tabela = new Tabela();
         Map<Integer, Long> porParticao = new TreeMap<>();
-        try (var consumidor = new KafkaConsumer<>(p, new StringDeserializer(), new StringDeserializer())) {
+        try (var consumidor = new KafkaConsumer<>(p, new StringDeserializer(), new StringDeserializer());
+             var retornos = new Retornos()) {
             // lê todas as partições, sempre do começo
             List<TopicPartition> particoes = consumidor.partitionsFor(Topicos.TELEMETRIA).stream()
                     .map(i -> new TopicPartition(i.topic(), i.partition())).toList();
@@ -43,6 +45,7 @@ public class Classificacao {
                         continue;
                     }
                     tabela.aplicar(Evento.deTexto(r.value()));
+                    retornos.avisarSeMarcado("Classificação", r);
                     porParticao.merge(r.partition(), 1L, Long::sum);
                 }
                 boolean acabou = umaVez

@@ -57,13 +57,17 @@ kbd { display: inline-block; padding: 1px 8px; font: 600 11px/1.5 Wide, sans-ser
 .bottom { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-top: 6px; }
 .keys { font-size: 13px; line-height: 2.1; color: var(--olive); }
 .keys kbd:not(:first-child) { margin-left: 10px; }
-.bottom .plain { margin-left: auto; }
+.bottom .keys { margin-right: auto; }
 .start, .plain { padding: 8px 18px; font-size: 15px; white-space: nowrap; background: repeating-linear-gradient(-55deg, rgb(255 255 255 / 5%) 0 9px, transparent 9px 18px) rgb(8 8 7 / 92%); }
 .start { padding: 10px 26px; font-size: 24px; font-weight: 800; color: var(--amber); }
 .start kbd { margin-right: 10px; font-size: 13px; vertical-align: 4px; }
 .start:hover, .plain:hover, .toggle:hover { background-color: rgb(58 54 44 / 92%); color: var(--light); }
 .start:disabled { opacity: .45; }
 .plain b { color: var(--amber); }
+
+.song { position: fixed; top: 26px; left: 50%; z-index: 2; padding: 8px 18px; border-left: 4px solid var(--amber); background: var(--dark); font-weight: 800; animation: song 5s both; }
+.song small, .song span { display: block; font-size: 12px; font-weight: 600; color: var(--olive); }
+@keyframes song { 0%, 100% { opacity: 0; transform: translate(-50%, -12px); } 8%, 90% { opacity: 1; transform: translate(-50%, 0); } }
 
 /* ---- race ---- */
 .race-info { position: fixed; top: 26px; right: 30px; width: min(350px, 46vw); }

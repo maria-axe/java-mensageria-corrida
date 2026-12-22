@@ -55,8 +55,10 @@
       </nav>
       <div class="bottom">
         <p class="keys">
-          <kbd>← →</kbd> car <kbd>WASD</kbd> drive <kbd>Space</kbd> drift <kbd>Shift</kbd> nitro <kbd>B</kbd> pit <kbd>Esc</kbd> pause
+          <kbd>← →</kbd> car <kbd>WASD</kbd> drive <kbd>Space</kbd> drift <kbd>Shift</kbd> nitro <kbd>B</kbd> pit <kbd>T</kbd> song <kbd>Esc</kbd> pause
         </p>
+        <button type="button" class="plain" (click)="changeVolume('music')">Music: <b>{{ volumes[musicVolume()].name }}</b></button>
+        <button type="button" class="plain" (click)="changeVolume('effects')">Effects: <b>{{ volumes[effectsVolume()].name }}</b></button>
         <button type="button" class="plain" (click)="changeGraphics()">Graphics: <b>{{ graphics().name }}</b></button>
         <button type="button" class="start" [disabled]="!ready()" (click)="startRace()"><kbd>Enter</kbd> Start</button>
       </div>
@@ -134,6 +136,9 @@
   </div>
 }
 
+@if (song(); as s) {
+  <div class="song"><small>Now playing</small>{{ s.title }}<span>{{ s.artist }}</span></div>
+}
 @if (notice()) {
   <div class="notice">{{ notice() }}</div>
 } @else if (pitNotice()) {
@@ -164,6 +169,8 @@
       <h1 class="brand">paused</h1>
       <button type="button" class="start" (click)="resume()"><kbd>Esc</kbd> Resume</button>
       <button type="button" class="plain" (click)="raceAgain()">Restart</button>
+      <button type="button" class="plain" (click)="changeVolume('music')">Music: <b>{{ volumes[musicVolume()].name }}</b></button>
+      <button type="button" class="plain" (click)="changeVolume('effects')">Effects: <b>{{ volumes[effectsVolume()].name }}</b></button>
       <button type="button" class="plain" (click)="changeGraphics()">Graphics: <b>{{ graphics().name }}</b></button>
       <button type="button" class="plain" (click)="backToMenu()">Back to menu</button>
     </section>

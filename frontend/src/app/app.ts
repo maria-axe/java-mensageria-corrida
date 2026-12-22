@@ -2,12 +2,12 @@ import { Component, ElementRef, OnDestroy, afterNextRender, computed, signal, vi
 import { Scene3D, RaceState, Measures } from './scene';
 import { remember, recall } from './memory';
 import { GARAGE } from './garage';
-import { ARCS, MARKS, SEGMENTS, digits, needleTransform } from './dashboard';
+import { ARCS, MARKS, SEGMENTS, digits, needleTransform, revs } from './dashboard';
+import { SONGS, Sound, VOLUMES } from './sound';
 import { Playback } from './playback';
 
 const LOOSE = { accelerate: false, brake: false, left: false, right: false,
   handbrake: false, nitro: false, pit: false };
-const SHIFTS = [0, 45, 90, 135, 185, 235]; // the speed at which each gear engages
 
 const KEYS: Record<string, keyof typeof LOOSE> = {
   Space: 'handbrake', ShiftLeft: 'nitro', ShiftRight: 'nitro', KeyN: 'nitro',
@@ -40,7 +40,9 @@ interface Step {
   host: {
     '(window:keydown)': 'onKey($event, true)',
     '(window:keyup)': 'onKey($event, false)',
+    '(window:pointerdown)': 'unlockSound()',
     '(window:blur)': 'leave()',
+    '(window:focus)': 'comeBack()',
     '(document:visibilitychange)': 'leave()',
     '(window:resize)': 'resize()',
   },
@@ -105,6 +107,17 @@ export class App implements OnDestroy {
   readonly nitroOn = signal(false);
   readonly drifting = signal(false);
   readonly notice = signal('Connecting...');
+  readonly song = signal<typeof SONGS[number] | null>(null);
+  private songTimer = 0;
+  private readonly sound = new Sound((song) => {
+    this.song.set(song);
+    clearTimeout(this.songTimer);
+    this.songTimer = window.setTimeout(() => this.song.set(null), 5000);
+  });
+  private shore = 0;
+  readonly volumes = VOLUMES;
+  readonly musicVolume = signal(Number(localStorage.getItem('music') ?? 2) % VOLUMES.length);
+  readonly effectsVolume = signal(Number(localStorage.getItem('effects') ?? 3) % VOLUMES.length);
 
   constructor() {
     afterNextRender(() => void this.recallLastVisit().then(() => this.begin()));
@@ -149,6 +162,7 @@ export class App implements OnDestroy {
       await this.scene.prepare();
       this.layout.set(measures.line.map((p) => `${p.x},${p.y}`).join(' '));
       this.startLine.set(measures.line[0]);
+      this.shore = Math.max(...measures.line.map((p) => p.y));
       await this.firstDraw();
     } catch {
       this.notice.set('Server is down. Start the back end and reload the page.');
@@ -184,6 +198,7 @@ export class App implements OnDestroy {
     if (this.started() || !this.ready()) return;
     this.car.update((c) => (c + step + GARAGE.length) % GARAGE.length);
     this.scene?.choose(this.car());
+    this.sound.choose(this.car());
   }
 
   /** The race (and the countdown) only starts when the player clicks Start. */
@@ -193,6 +208,7 @@ export class App implements OnDestroy {
     cancelAnimationFrame(this.frame);
     this.frame = requestAnimationFrame((t) => this.draw(t));
     this.notice.set('Connecting...');
+    this.sound.startRace();
     this.connect();
   }
 
@@ -228,10 +244,13 @@ export class App implements OnDestroy {
       }
       const kmh = Math.round(Math.abs(me.speed) * 30);
       this.speed.set(kmh);
-      const gear = SHIFTS.filter((v) => kmh >= v).length;
+      const { gear, rpm } = revs(kmh);
       this.gear.set(me.speed < -0.1 ? 'R' : kmh === 0 ? 'N' : String(gear));
-      const from = SHIFTS[gear - 1], until = SHIFTS[gear] ?? 360;
-      this.rpm.set(kmh === 0 ? 8 : Math.round(25 + ((kmh - from) / (until - from)) * 75));
+      this.rpm.set(Math.round(rpm));
+      if (this.messages % 2 === 0) {
+        const nearSea = Math.max(0, 1 - (this.shore - me.y) / 1200); // the beach is at the bottom of the map
+        this.sound.update(state.cars, this.controls.accelerate, state.countdown, state.over, nearSea);
+      }
       this.nitro.set(Math.round(me.nitro * 100));
       this.nitroOn.set(me.nitroOn);
       this.drifting.set(me.drifting);
@@ -257,6 +276,8 @@ export class App implements OnDestroy {
 
   onKey(event: Event, pressed: boolean): void {
     const code = (event as KeyboardEvent).code;
+    if (pressed) this.unlockSound();
+    if (pressed && code === 'KeyT' && !(event as KeyboardEvent).repeat) this.sound.nextSong();
     if (pressed && code === 'Enter' && !this.started()) {
       event.preventDefault(); // otherwise the focused button would be clicked too
       this.startRace();
@@ -317,6 +338,7 @@ export class App implements OnDestroy {
     this.socket.send('pause');
     this.pausedAt = performance.now();
     this.paused.set(true);
+    this.sound.pause(true);
     cancelAnimationFrame(this.frame);
   }
 
@@ -324,6 +346,7 @@ export class App implements OnDestroy {
     if (!this.paused()) return;
     if (this.startedAt) this.startedAt += performance.now() - this.pausedAt; // the stopwatch stopped too
     this.paused.set(false);
+    this.sound.pause(false);
     this.socket?.send('resume');
     this.frame = requestAnimationFrame((t) => this.draw(t));
   }
@@ -346,6 +369,7 @@ export class App implements OnDestroy {
     for (const text of [this.highlight, this.pitNotice, this.notice]) text.set('');
     for (const flag of [this.paused, this.panelOpen, this.nitroOn, this.drifting, this.started]) flag.set(false);
     this.scene?.reset();
+    this.sound.backToMenu();
     this.present(performance.now());
   }
 
@@ -360,6 +384,19 @@ export class App implements OnDestroy {
     this.applyGraphics();
   }
 
+  /** Browsers only allow sound after the first click or key. */
+  unlockSound(): void {
+    this.sound.setVolumes(VOLUMES[this.musicVolume()].gain, VOLUMES[this.effectsVolume()].gain);
+    this.sound.unlock();
+  }
+
+  changeVolume(which: 'music' | 'effects'): void {
+    const volume = which === 'music' ? this.musicVolume : this.effectsVolume;
+    volume.update((n) => (n + 1) % VOLUMES.length);
+    localStorage.setItem(which, String(volume()));
+    this.unlockSound();
+  }
+
   private applyGraphics(): void {
     if (!this.scene) return;
     this.scene.adjust(this.graphics().lite);
@@ -370,7 +407,13 @@ export class App implements OnDestroy {
   /** Switched window or tab: the race waits. */
   leave(): void {
     this.releaseAll();
-    if (document.hidden || !document.hasFocus()) this.pause();
+    if (!document.hidden && document.hasFocus()) return;
+    this.pause();
+    this.sound.sleep(true);
+  }
+
+  comeBack(): void {
+    this.sound.sleep(false);
   }
 
   releaseAll(): void {
@@ -396,5 +439,6 @@ export class App implements OnDestroy {
     cancelAnimationFrame(this.frame);
     this.socket?.close();
     this.scene?.destroy();
+    this.sound.destroy();
   }
 }

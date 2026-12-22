@@ -31,4 +31,5 @@ history.
 ## Later improvements
 - [x] Larger circuit with a Rio theme, minimap and new interface (C6, C7).
 - [x] Pause, back to the menu and graphics levels (C9). Check: pause and see the bots stopped.
+- [x] Sound effects and music (C11). Check: record a lap and look at its frequencies and peaks.
 - [x] Night city streets instead of the track, and car selection (C1, C7, C8).

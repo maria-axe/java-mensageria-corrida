@@ -8,9 +8,13 @@ import { Sheet, BodyShape, Pencil, Line, valueAt } from './car-body';
 type Kind = 'paintwork' | 'detail' | 'metal' | 'headlight' | 'brakeLight' | 'black';
 export interface Extra { shape: THREE.BufferGeometry; material: Kind }
 
+/** What gives each engine its voice. "rough": 0 = even firing, 1 = gallops like an old V8. */
+export interface Engine { cylinders: number; rough: number; turbo?: number }
+
 export interface Design {
   name: string;
   style: string;
+  engine: Engine;
   color: number;
   rim: number;
   deepWheel?: boolean;
@@ -134,7 +138,7 @@ const ANTELOPE: BodyShape = {
 
 export const GARAGE: Design[] = [
   {
-    name: 'Kaiju R35', style: 'Japanese legend', color: 0x8d959f, rim: 0x3a3d42,
+    name: 'Kaiju R35', style: 'Japanese legend', engine: { cylinders: 6, rough: 0.25, turbo: 1 }, color: 0x8d959f, rim: 0x3a3d42,
     shape: {
       length: 4.67, width: 1.9, radius: 0.355, axles: [1.42, -1.36], clearance: 0.15, squareness: 5, crown: 0.05,
       hood: [[-2.33, 0.97], [-1.7, 1.01], [-1, 0.98], [0, 0.94], [0.85, 0.95], [1.5, 0.87], [2.05, 0.76], [2.33, 0.66]],
@@ -169,7 +173,7 @@ export const GARAGE: Design[] = [
     extras: (f) => [...spoiler(f, -2.0, 0.2, 1.5), ...exhausts(f, 0.27, [0.46, 0.6], 0.055), ...mirrors(f, 0.72), lip(f)],
   },
   {
-    name: 'Rossa 40', style: 'Mid-engine Italian', color: 0xc4060c, rim: 0xb9bcc2,
+    name: 'Rossa 40', style: 'Mid-engine Italian', engine: { cylinders: 8, rough: 0.12, turbo: 0.6 }, color: 0xc4060c, rim: 0xb9bcc2,
     shape: {
       length: 4.4, width: 1.97, radius: 0.33, axles: [1.22, -1.21], clearance: 0.13, squareness: 6, crown: 0.02,
       hood: [[-2.2, 0.88], [-1.5, 0.93], [-0.8, 0.88], [0, 0.8], [0.7, 0.77], [1.3, 0.69], [1.8, 0.59], [2.2, 0.49]],
@@ -204,7 +208,7 @@ export const GARAGE: Design[] = [
       ...exhausts(f, 0.25, [0.09], 0.05), ...exhausts(f, 0.25, [0], 0.04), ...mirrors(f, 0.62), lip(f)],
   },
   {
-    name: 'Toro V12', style: 'Italian wedge', color: 0xe39a00, rim: 0x17181a,
+    name: 'Toro V12', style: 'Italian wedge', engine: { cylinders: 12, rough: 0.1 }, color: 0xe39a00, rim: 0x17181a,
     shape: {
       length: 4.78, width: 2.03, radius: 0.352, axles: [1.36, -1.34], clearance: 0.12, squareness: 8, crown: 0.02,
       hood: [[-2.39, 0.86], [-1.7, 0.95], [-0.9, 0.9], [0, 0.78], [0.9, 0.74], [1.5, 0.65], [2, 0.53], [2.39, 0.42]],
@@ -243,7 +247,7 @@ export const GARAGE: Design[] = [
     extras: (f) => [...spoiler(f, -2.12, 0.13, 1.6, 'detail'), ...exhausts(f, 0.36, [0.1], 0.07), ...mirrors(f, 0.85, 'detail'), lip(f)],
   },
   {
-    name: 'Citizen 98', style: 'Lowered 90s coupe', color: 0x0c0b12, rim: 0x4a4238, deepWheel: true,
+    name: 'Citizen 98', style: 'Lowered 90s coupe', engine: { cylinders: 4, rough: 0.15 }, color: 0x0c0b12, rim: 0x4a4238, deepWheel: true,
     shape: {
       length: 4.45, width: 1.71, radius: 0.305, axles: [1.38, -1.24], clearance: 0.11, squareness: 5.2, crown: 0.03,
       hood: [[-2.22, 0.9], [-1.75, 0.93], [-1.2, 0.9], [-0.4, 0.86], [0.6, 0.85], [1.05, 0.87], [1.6, 0.81], [2, 0.73], [2.22, 0.67]],
@@ -290,7 +294,7 @@ export const GARAGE: Design[] = [
     extras: (f) => [...exhausts(f, 0.17, [0.52], 0.052).slice(2), ...mirrors(f, 0.86), lip(f), wingBlade('paintwork', -1.99, 0.915, 1.22, 0.24, -0.1)],
   },
   {
-    name: 'Stallion 67', style: 'American classic', color: 0x123a2a, rim: 0xb4b8be,
+    name: 'Stallion 67', style: 'American classic', engine: { cylinders: 8, rough: 0.9 }, color: 0x123a2a, rim: 0xb4b8be,
     shape: {
       length: 4.66, width: 1.82, radius: 0.34, axles: [1.45, -1.27], clearance: 0.18, squareness: 6, crown: 0.035,
       hood: [[-2.33, 0.9], [-1.7, 0.94], [-1, 0.93], [0, 0.9], [0.7, 0.93], [1.5, 0.91], [2.1, 0.86], [2.33, 0.82]],
@@ -329,7 +333,7 @@ export const GARAGE: Design[] = [
       cube('paintwork', 1.25, 0.94, 0, 0.62, 0.07, 0.42), cube('black', 1.57, 0.94, 0, 0.02, 0.05, 0.36)],
   },
   {
-    name: 'Antelope 67', style: 'Four-door American sedan', color: 0x08080a, rim: 0xc9ccd2, deepWheel: true,
+    name: 'Antelope 67', style: 'Four-door American sedan', engine: { cylinders: 8, rough: 1 }, color: 0x08080a, rim: 0xc9ccd2, deepWheel: true,
     shape: ANTELOPE,
     draw(p) {
       windows(p, [0.27, 0.86], [-1.62, -0.98], 0.7, 0.57, TINTED);
@@ -366,7 +370,7 @@ export const GARAGE: Design[] = [
     extras: (f) => [bumper(f, 1, 0.37, 0.055, 0.04), bumper(f, -1, 0.39, 0.055, 0.04), ...roundMirrors(f, 0.66), ...exhausts(f, 0.21, [0.55], 0.04)],
   },
   {
-    name: 'Sky 34', style: '90s Japanese coupe', color: 0x0b3fae, rim: 0xc3c6cb,
+    name: 'Sky 34', style: '90s Japanese coupe', engine: { cylinders: 6, rough: 0.1, turbo: 0.9 }, color: 0x0b3fae, rim: 0xc3c6cb,
     shape: {
       length: 4.6, width: 1.8, radius: 0.335, axles: [1.38, -1.29], clearance: 0.14, squareness: 7, crown: 0.03,
       hood: [[-2.3, 0.96], [-1.6, 0.98], [-1, 0.94], [0, 0.91], [0.9, 0.92], [1.6, 0.86], [2.1, 0.78], [2.3, 0.73]],
@@ -397,7 +401,7 @@ export const GARAGE: Design[] = [
     extras: (f) => [...spoiler(f, -2.06, 0.27, 1.56), ...exhausts(f, 0.25, [0.55], 0.065), ...mirrors(f, 0.76), lip(f)],
   },
   {
-    name: 'Scarab Turbo', style: 'German sports car', color: 0xd8d5cc, rim: 0x55585e,
+    name: 'Scarab Turbo', style: 'German sports car', engine: { cylinders: 6, rough: 0.4, turbo: 0.7 }, color: 0xd8d5cc, rim: 0x55585e,
     shape: {
       length: 4.29, width: 1.8, radius: 0.32, axles: [1.2, -1.08], clearance: 0.15, squareness: 2.9, crown: 0.03,
       hood: [[-2.14, 0.66], [-1.8, 0.8], [-1.2, 0.9], [-0.4, 0.88], [0.5, 0.86], [1.1, 0.79], [1.7, 0.67], [2.14, 0.53]],
@@ -425,7 +429,7 @@ export const GARAGE: Design[] = [
       wingBlade('paintwork', -1.86, 0.98, 1.28, 0.5, -0.14), wingBlade('black', -2.02, 1.0, 1.36, 0.22, -0.3), cube('paintwork', -1.7, 0.87, 0, 0.36, 0.2, 0.9)],
   },
   {
-    name: 'Rotor 7', style: 'Smooth-curved Japanese', color: 0x7a0f2b, rim: 0xd0d2d6,
+    name: 'Rotor 7', style: 'Smooth-curved Japanese', engine: { cylinders: 4, rough: 0.5, turbo: 0.8 }, color: 0x7a0f2b, rim: 0xd0d2d6,
     shape: {
       length: 4.28, width: 1.78, radius: 0.32, axles: [1.22, -1.2], clearance: 0.13, squareness: 3.1, crown: 0.05,
       hood: [[-2.14, 0.84], [-1.6, 0.92], [-1, 0.9], [0, 0.82], [0.7, 0.83], [1.3, 0.76], [1.8, 0.64], [2.14, 0.5]],
@@ -453,5 +457,5 @@ export const GARAGE: Design[] = [
     },
     extras: (f) => [...spoiler(f, -1.9, 0.19, 1.34), ...exhausts(f, 0.23, [0.48], 0.06), ...mirrors(f, 0.66), lip(f)],
   },
-  { name: 'Ember GT', style: 'Hypercar', color: 0x12b3a4, rim: 0x24262a },
+  { name: 'Ember GT', style: 'Hypercar', engine: { cylinders: 10, rough: 0.2 }, color: 0x12b3a4, rim: 0x24262a },
 ];

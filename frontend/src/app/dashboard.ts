@@ -34,3 +34,12 @@ export function digits(number: number): boolean[][] {
   return String(number).padStart(3, ' ').split('')
     .map((d) => SEGMENTS.map((_, i) => d !== ' ' && LIT_SEGMENTS[+d].includes(String(i))));
 }
+
+const SHIFTS = [0, 45, 90, 135, 185, 235]; // the speed at which each gear engages
+
+/** Gear and revs (0 to 100% of the counter) at a speed: the drawing and the sound use the same ones. */
+export function revs(kmh: number): { gear: number; rpm: number } {
+  const gear = SHIFTS.filter((v) => kmh >= v).length;
+  const from = SHIFTS[gear - 1], until = SHIFTS[gear] ?? 360;
+  return { gear, rpm: kmh < 1 ? 8 : 25 + ((kmh - from) / (until - from)) * 75 };
+}

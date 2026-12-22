@@ -21,6 +21,8 @@ RabbitMQ and Kafka.
 - **C9 Pause:** pausing freezes every car on the server; from there you can restart or go
   back to the menu. Leaving the window also pauses.
 - **C10 Collisions:** cars do not pass through each other; whoever hits from behind loses speed.
+- **C11 Sound:** engine, nitro, tyres, collisions, pit and sea made in code, plus free-license
+  songs; music and effects have separate volumes.
 
 ## Front end and back end
 - **W1:** the race appears in the browser, in 3D (Three.js inside Angular), with the

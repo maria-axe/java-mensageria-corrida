@@ -291,3 +291,24 @@ forward by the paused time, so the countdown does not run during the pause.
 
 All the physics runs on the server. The browser only sends the keys and draws. The
 Referee's speed limit follows the car's (`Car.TOP_SPEED_WITH_NITRO`).
+
+### Sound
+Tool: the browser's **Web Audio API**. Sound sources go through filters and volumes until
+the speakers, like cables between boxes. Everything is in `sound.ts`.
+
+| Sound | How it is made |
+|---|---|
+| engine | one small explosion per cylinder, in a loop that plays faster as the revs go up |
+| each car's voice | number of cylinders, uneven firing ("gallop" of an old V8) and turbo, in `garage.ts` |
+| gear change | a very short cut in the power, and the turbo letting the air out |
+| tyres | noise through two narrow filters: only the screech is left |
+| nitro and wind | noise through wide filters that open up |
+| collision | a low thump, a crunch and three metal notes that do not match |
+| rivals | only the 4 closest; each on its side, changing pitch as it passes (Doppler effect) |
+| street | an echo made of noise that fades away (convolution) |
+
+A limiter at the end holds the peaks when everything sounds at once.
+
+**Problem found:** the first version was too loud and distorted. We recorded a lap on
+autopilot and measured it: the level fell from -8.5 to -19 LUFS (the unit of perceived
+loudness), with no peak above the limit and still at 60 frames per second.

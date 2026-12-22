@@ -14,6 +14,7 @@ that other programs read and handle.
 | Part | What it does | Concept |
 |---|---|---|
 | Race | streets of a city inspired by Rio, 10 cars, 3 laps, collisions, podium | threads, immutable state |
+| Sound | engines, nitro, tyres, collisions and sea made in code; five rock songs | Web Audio API |
 | Pause | freezes every bot and the race clock | `volatile` flag shared by threads |
 | Telemetry | every car reports its position and speed | in-memory queue, Kafka |
 | Standings | rebuilds the result by reading the history | replay |
@@ -72,11 +73,15 @@ Open **http://localhost:4200**.
 | ← → or A D | steer |
 | Space + steering | handbrake: drifts and fills the nitro |
 | Shift or N | nitro (while accelerating) |
-| Esc or P | pause: resume, restart, graphics or back to the menu |
+| T | next song |
+| Esc or P | pause: resume, restart, volumes, graphics or back to the menu |
 | B | call a pit stop (stop when you complete the lap) |
 
 **Graphics levels**, in the menu or while paused: *High* (best looking, 60 fps),
 *Light* (lighter, 60 fps) and *Saver* (30 fps, for a computer that runs hot).
+
+**Sound** starts after the first click or key, because browsers do not allow it before.
+Music and effects have separate volumes, in the menu or while paused.
 
 The first visit stores a picture of the menu in the browser, so the next reload shows it
 right away while the 3D city loads behind it.
@@ -120,7 +125,8 @@ Ctrl+C in each terminal, then `docker compose stop`.
 Nine cars are original designs, made in code and inspired by the style of classics; the
 project is not affiliated with any car maker. The Ember GT and the wheels of every car
 come from the "Car Concept" model (Khronos Group and authors, CC BY 4.0), modified. The
-ground textures come from Poly Haven (CC0). Details in
+ground textures come from Poly Haven (CC0). The songs are by Zander Noriega
+(CC BY 3.0) and Marcelo Fernandez (CC BY 4.0). Details in
 [`frontend/public/CREDITS.md`](frontend/public/CREDITS.md).
 
 ## Learn more

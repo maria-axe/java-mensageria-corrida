@@ -1,4 +1,4 @@
-# Study guide: Blackout Run
+# Study guide: Blackout Horizon
 
 Everything that was done, with which tool and why. Updated with each task.
 

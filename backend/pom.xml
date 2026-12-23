@@ -8,7 +8,7 @@
   </parent>
 
   <groupId>blackout</groupId>
-  <artifactId>blackout-run</artifactId>
+  <artifactId>blackout-horizon</artifactId>
   <version>1.0-SNAPSHOT</version>
 
   <properties>

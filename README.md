@@ -1,4 +1,4 @@
-# Blackout Run
+# Blackout Horizon
 
 An open-world 3D street racing game in the browser, built to **study concurrency, Kafka and RabbitMQ**.
 You drive freely around the city, find a race point and race against 10 bots. Everything

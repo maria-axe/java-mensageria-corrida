@@ -2,7 +2,7 @@
 
 > Attach a short video of the race with the backstage panel open.
 
-To study messaging and concurrency, I built Blackout Run, a racing game. 🏁
+To study messaging and concurrency, I built Blackout Horizon, a racing game. 🏁
 
 Every car is a source of events:
 • each bot drives in its own thread (Java)

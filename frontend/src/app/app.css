@@ -13,7 +13,7 @@ ol { list-style: none; }
 kbd { display: inline-block; padding: 1px 8px; font: 600 11px/1.5 Wide, sans-serif; color: var(--light); background: #0a0a09; border: 1.5px solid var(--light); border-radius: 4px; vertical-align: 1px; }
 .brand { font: 400 60px/1 Brand, Impact, sans-serif; text-transform: uppercase; transform: skewX(-10deg); transform-origin: 0 100%; }
 .logo { display: block; width: clamp(280px, 27vw, 500px); font-family: Brand, Impact, sans-serif; fill: #f4f1e8; filter: drop-shadow(0 3px 0 #000) drop-shadow(0 0 12px rgb(0 0 0 / 70%)); }
-.logo .run { fill: var(--amber); }
+.logo .horizon { fill: var(--amber); }
 
 /* only the four corners of a frame */
 .corners { position: relative; }

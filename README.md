@@ -43,13 +43,19 @@ Angular  <── WebSocket ──>  Spring Boot
 **Stack:** Java 17, Spring Boot, Angular, Three.js, Kafka, RabbitMQ and Docker.
 
 ## Requirements
+- Git
 - Java 17 or newer, and Maven
 - Node 20.19+, 22.12+ or 24+, with npm
 - Docker with Docker Compose
 
 ## Running
 
-Use one terminal per step, starting from the project folder.
+Get the code:
+
+    git clone https://github.com/maria-axe/java-mensageria-corrida.git
+    cd java-mensageria-corrida
+
+Then use one terminal per step, each one starting from the project folder. Leave them open while you play.
 
 **1. Kafka and RabbitMQ**
 

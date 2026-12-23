@@ -114,7 +114,7 @@ public class RabbitPit implements Pit, AutoCloseable {
                 case "TOOK" -> log(v[2], v[1] + " took the request",
                         "Each request goes to a single mechanic, who takes one at a time.");
                 case "FAILED" -> log(v[2], v[1] + " failed: back to the queue",
-                        "Nack with redelivery: the request is not lost.");
+                        "It returns with a note: it has already failed once.");
                 case "DEAD" -> log(v[2], v[1] + " failed again",
                         "The request went to the dead letter queue, for analysis.");
                 case "DONE" -> {

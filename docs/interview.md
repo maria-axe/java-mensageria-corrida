@@ -56,6 +56,15 @@ once": the request may be done again, and the race ignores a reply nobody is wai
 Each car has a single owner. The others only read immutable snapshots. For the finishing
 order I use `AtomicInteger`; for the end of the race, `volatile`.
 
+**Tell me about a mistake you found by testing.**
+I closed a consumer in the middle of a task. The message came back, as expected, but the next
+failure sent it straight to the dead letter queue. The code trusted RabbitMQ's "redelivered" flag,
+which is also on after a crash: it cannot tell "the task failed" from "the consumer died". Now the
+number of failures is written in a header of the message, and a crash does not count.
+
+**On a retry, why publish the copy before the ack of the original?**
+If the program stops between the two, the request is repeated. In the opposite order, it would be lost.
+
 **The player can enter and leave races at any time. Where is the lock?**
 There is none. The WebSocket thread puts orders in a concurrent queue, and only the clock
 thread changes the session. One owner per piece of state is simpler than locking.
@@ -92,9 +101,10 @@ Talking about them shows that you understand the project.
 
 - **RabbitMQ without publisher confirms:** a request or reply can be lost without the
   sender knowing.
-- **A redelivery counts as a failed attempt:** `Mechanics` uses RabbitMQ's redelivered flag to
-  know if a request was already tried. If a mechanic crashes halfway, the next one gets no
-  second try: a single failure sends the request to the dead letter queue.
+- **A request that always crashes the mechanic would come back forever:** only real failures are
+  counted, not crashes. In production there would also be a limit of deliveries.
+- **A failed request goes to the end of the queue:** the copy with the new count is published
+  again, so with many cars waiting it takes longer, and the car may give up first.
 - **The screen does not use the Standings program:** the positions on screen come from the
   race, in memory. The program shows that the same result can be rebuilt from Kafka.
 - **Failures in the pit are simulated:** a random chance, 20% by default.

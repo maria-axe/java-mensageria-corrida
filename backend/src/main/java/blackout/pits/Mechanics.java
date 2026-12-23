@@ -6,6 +6,7 @@ import com.rabbitmq.client.ConnectionFactory;
 import com.rabbitmq.client.DeliverCallback;
 import com.rabbitmq.client.MessageProperties;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
@@ -16,10 +17,21 @@ public class Mechanics {
     public enum Decision { DONE, RETRY, GIVE_UP }
 
     private static final int CHANGE_MS = 3000;
+    private static final String FAILURES = "failures";
 
-    static Decision decide(boolean failed, boolean alreadyTried) {
+    /** "failures" are the earlier ones of this request. */
+    static Decision decide(boolean failed, int failures) {
         if (!failed) return Decision.DONE;
-        return alreadyTried ? Decision.GIVE_UP : Decision.RETRY;
+        return failures >= 1 ? Decision.GIVE_UP : Decision.RETRY;
+    }
+
+    /**
+     * How many times the request has failed, written on the message itself. RabbitMQ's "redelivered"
+     * flag does not serve: it is also on when a mechanic crashed, and that is not the request's fault.
+     */
+    static int failures(Map<String, Object> headers) {
+        Object count = headers == null ? null : headers.get(FAILURES);
+        return count instanceof Number n ? n.intValue() : 0;
     }
 
     public static void main(String[] args) throws Exception {
@@ -57,7 +69,8 @@ public class Mechanics {
                 return; // no ack: RabbitMQ delivers it to someone else
             }
             boolean failed = ThreadLocalRandom.current().nextInt(100) < chance;
-            switch (decide(failed, delivery.getEnvelope().isRedeliver())) {
+            int failures = failures(delivery.getProperties().getHeaders());
+            switch (decide(failed, failures)) {
                 case DONE -> {
                     notify(channel, "DONE", name, request);
                     channel.basicAck(id, false); // only confirms after replying
@@ -66,7 +79,11 @@ public class Mechanics {
                 case RETRY -> {
                     System.out.println(name + ": the wheel nut got stuck, back to the queue " + request);
                     notify(channel, "FAILED", name, request);
-                    channel.basicNack(id, false, true);
+                    // a nack returns the message as it was, so a copy goes back with the new count.
+                    // First the copy, then the ack: a crash in between repeats the request, never loses it
+                    channel.basicPublish("", Queues.REQUESTS, MessageProperties.PERSISTENT_TEXT_PLAIN.builder()
+                            .headers(Map.of(FAILURES, failures + 1)).build(), delivery.getBody());
+                    channel.basicAck(id, false);
                 }
                 case GIVE_UP -> {
                     System.out.println(name + ": failed again, dead letter queue " + request);

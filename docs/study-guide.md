@@ -207,13 +207,23 @@ of skipping it.
 | durable queue, persistent message | `Queues`, `RabbitPit` |
 | `basicQos(1)` | each mechanic takes one request at a time |
 | ack after replying | if the mechanic crashes halfway, another one gets it |
-| nack with and without redelivery | try again, or send it to the dead letter queue |
+| `failures` header | the message carries how many times it has failed; on a failure, a copy goes back with the new count |
+| nack without redelivery | after the second failure, sends it to the dead letter queue |
 | one channel per thread | sending, replies and each mechanic have their own |
 | reply ignored if nobody is waiting | messages may arrive late or repeated |
 
 **Experiments:** run 1 mechanic and watch the queue grow on the dashboard; run with
 `"3 100"` and see the dead letters; close the mechanics, race, then open them to see late
 requests being served with no effect.
+
+**Problem found:** a mechanic was closed in the middle of a change, and the request came back, because there
+was no ack. Then it failed once and went straight to the dead letter queue. The code asked RabbitMQ "was this
+delivered before?" (the `redelivered` flag), but that is also true after a crash. Now each message carries its
+own count of failures. A nack returns the message as it was, so a copy with the new count is published first and
+the original gets its ack after: a crash between the two repeats the request instead of losing it.
+
+**To try:** press Ctrl+C in the mechanics after `changing tyres` and before `done`, and open them again with
+`"3 100"`. The first failure must say `back to the queue`.
 
 ### T9: backstage panel
 | Part | What it does |

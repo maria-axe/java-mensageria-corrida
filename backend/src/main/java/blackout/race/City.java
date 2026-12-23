@@ -3,7 +3,7 @@ package blackout.race;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The open world: a grid of side streets, the wider avenues of two races and the expressway of the third. */
+/** The open world: a grid of side streets, the wider avenues of two races and the expressway of the third. The beach is open too. */
 public final class City implements Ground {
     /** From one point to another, in a straight line. */
     public record Street(double x1, double y1, double x2, double y2) { }
@@ -18,6 +18,16 @@ public final class City implements Ground {
 
     /** The streets that lead up to the expressway. */
     private static final double[] RAMPS = {160, 1680, 3960};
+
+    /** The sand between the promenade and the sea, and where the cars can go down to it. */
+    public record Beach(double x1, double y1, double x2, double y2, List<Double> entrances, double entranceWidth) { }
+
+    public static final Beach BEACH = new Beach(-560, 2440, 4680, 2700, List.of(-220.0, 1100.0, 2745.0, 4340.0), 120);
+
+    /** Where the middle of a car can be, on the beach: always inside one of these. */
+    private record Area(double x1, double y1, double x2, double y2) { }
+
+    private static final List<Area> SAND = sand();
 
     public static final City RIO = new City();
 
@@ -67,7 +77,25 @@ public final class City implements Ground {
                 closest = new Wall(cx + nx * STREET_LIMIT, cy + ny * STREET_LIMIT, nx, ny);
             }
         }
+        for (Area a : SAND) {
+            double cx = closest(x, a.x1(), a.x2()), cy = closest(y, a.y1(), a.y2());
+            double excess = Math.hypot(x - cx, y - cy);
+            if (excess == 0) return null;
+            if (excess < smallest) {
+                smallest = excess;
+                closest = new Wall(cx, cy, (x - cx) / excess, (y - cy) / excess);
+            }
+        }
         return closest;
+    }
+
+    private static List<Area> sand() {
+        List<Area> areas = new ArrayList<>();
+        double side = BEACH.entranceWidth() / 2 - 12;
+        areas.add(new Area(BEACH.x1(), BEACH.y1() + 12, BEACH.x2(), BEACH.y2()));
+        // each entrance overlaps the avenue and the sand, so the car never meets a gap
+        for (double x : BEACH.entrances()) areas.add(new Area(x - side, BEACH.y1() - 140, x + side, BEACH.y1() + 20));
+        return List.copyOf(areas);
     }
 
     private static double distance(Street s, double x, double y) {

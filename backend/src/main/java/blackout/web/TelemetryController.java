@@ -1,5 +1,7 @@
 package blackout.web;
 
+import blackout.messaging.KafkaPublisher;
+import blackout.messaging.SendQueue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -9,16 +11,16 @@ public class TelemetryController {
 
     public record Counter(long stored, long lost, int inQueue) { }
 
-    private final RaceSocket socket;
+    private final KafkaPublisher kafka;
+    private final SendQueue queue;
 
-    public TelemetryController(RaceSocket socket) {
-        this.socket = socket;
+    public TelemetryController(KafkaPublisher kafka, SendQueue queue) {
+        this.kafka = kafka;
+        this.queue = queue;
     }
 
     @GetMapping("/api/telemetry")
-    public Counter countdown() {
-        return new Counter(socket.kafka().confirmed(),
-                socket.kafka().failures() + socket.queue().dropped(),
-                socket.queue().pending());
+    public Counter counter() {
+        return new Counter(kafka.confirmed(), kafka.failures() + queue.dropped(), queue.pending());
     }
 }

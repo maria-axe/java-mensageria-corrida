@@ -86,12 +86,23 @@ public final class Session implements AutoCloseable {
             race = null;
             roam(car.x(), car.y(), car.angle());
         } else if (order.startsWith("race ")) {
-            enter(Integer.parseInt(order.substring(5)));
+            enter(trackNumber(order.substring(5)));
+        }
+    }
+
+    /** What comes from the network may be anything: -1 if it is not one of the tracks. */
+    private static int trackNumber(String text) {
+        try {
+            int which = Integer.parseInt(text);
+            return which >= 0 && which < Track.ALL.size() ? which : -1;
+        } catch (NumberFormatException e) {
+            return -1;
         }
     }
 
     /** From the street, only at the starting point; from inside a race, it starts again. */
     private void enter(int which) {
+        if (which < 0) return;
         boolean again = race != null && Track.ALL.indexOf(race.track()) == which;
         if (!again && (race != null || near(roamer.snapshot()) != which)) return;
         close();

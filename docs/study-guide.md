@@ -228,21 +228,91 @@ requests being served with no effect.
 **Problem found:** `ng serve` kept serving an old version after we removed packages while
 it was running. Restarting fixed it.
 
+### Tidying up the back end: good practices
+Nothing here changes the game. It makes the code easier to test, to run elsewhere and to fix.
+
+| Concept | Before | Now |
+|---|---|---|
+| **dependency injection**: a class receives what it needs instead of creating it | `RaceSocket` made Kafka, RabbitMQ and the queue with `new`, and others asked it for them | `MessagingConfig` declares each one as a *bean* (an object Spring creates and keeps), and the constructors receive them |
+| **life cycle** | `RaceSocket` closed everything by hand | Spring closes the beans in the opposite order: first the queue, then Kafka, which the queue uses |
+| **`@PostConstruct`** | the clock thread started inside the constructor, and could see the object half built | it starts right after the constructor ends |
+| **never trust what comes from the network** | the order `race abc` threw an exception and ended the game | `Session.trackNumber` returns -1, and the order is ignored |
+| **never swallow an error** | an error ended the game with no trace, and the screen froze | it goes to the log, and the connection is closed, so the page shows a notice |
+| **logger** (SLF4J) instead of `System.err` | loose text | date, level, thread and class; the level says how serious it is |
+| **`volatile`** | `RabbitPit.connection` was written by one thread and read by another with no guarantee | the thread that closes always sees the latest value |
+| **no leaks** | if creating the queues failed, the open connection was forgotten, once per attempt | `connect` aborts it before passing the error on |
+| **configuration outside the code** | addresses fixed in the classes | `KAFKA_SERVER` and `RABBITMQ_HOST`, with the old values as default |
+
+**Problem found:** the first version logged an `ERROR` every time someone closed the browser. That is not
+an error: leaving is normal. Now a connection that ended (`IOException`) is only a `DEBUG` line, and `ERROR`
+is kept for what needs fixing. A log full of false alarms is a log nobody reads.
+
+**To try:** run the game with `KAFKA_SERVER=localhost:1 mvn spring-boot:run`. Kafka cannot be reached. Does
+the race stop? What does `/api/telemetry` count?
+
 ### Visuals: streets of Rio at night
 | Part | What it does |
 |---|---|
 | `Track.SHORE`, `Track.UPTOWN`, `Track.EXPRESSWAY` | corners of each route; the first two follow the city blocks |
-| `expressway.ts` | walls, tunnel, signs, screens and the tower of the expressway |
+| `expressway.ts` | pillars, walls, tunnel, viaducts, Japanese signs, screens and the tower of the expressway |
+| `elevation.ts` | how high the road is at each point; only the drawing uses it, the server is flat |
 | `Car.holdAtBarrier` | the server lets you climb the avenue sidewalks, but not go past them |
 | `streets.ts` | street grid, lanes, traffic lights, signs and parked cars |
 | `city.ts` | buildings with lit windows, shops, signs and lampposts |
+| `damage.ts` | dents, scratches and cracked glass |
+| `waves.ts` | the waves and their foam |
 | `scenery.ts`, `statue.ts` | sidewalk, beach, sea, hills and the statue |
+| `surfaces.ts` | makes surfaces look real: photos on walls and roads, rock and forest on hills, car paint, carbon fibre and tyres |
+| `cinema.ts` | works on the finished picture: soft reflections, corner shadows, haze, speed blur and film grain |
 | `lights.ts` | the lamplight is painted into a picture of the ground; only nearby lampposts are real lights |
 | `car-body.ts` | builds the bodywork from sections along the car, joined by a skin, and projects headlights, windows and creases on it |
 | `memory.ts` | stores the menu and car pictures in the browser, so the next reload shows them at once |
 | `showroom.ts` | photographs each 3D model once, for the selection list |
 | `dashboard.ts` | drawings of the rev counter and the digital display |
 | `garage.ts` | measurements, design and parts of each of the ten cars |
+
+**Shader:** a small program that the graphics card runs for every dot of the screen. Three.js
+writes one for each material, and `onBeforeCompile` lets us add our own lines to it. The photo
+is chosen by the position in the world, so a wall of any size gets bricks of the same size.
+
+**Reflections on the road:** from each dot of the road, the shader follows the mirrored ray over
+the picture already drawn, until it meets something (*screen space reflection*). It can only
+reflect what is on the screen, but it costs little. The first version looked like a mirror; real
+asphalt is rough, so now the reflection is weak and blurred.
+
+**Problem found:** the lights on the hills seemed to fly. They followed a perfect half ball, and
+the hill had become irregular. Now each house takes a real point of the hill as its place, only
+where the ground is not too steep, and the light is on the wall of the house.
+
+**The beach:** `City.BEACH` is a few rectangles: the sand and its four entrances, each one a little
+over the avenue and over the sand. A car may be anywhere inside one of them, so there is no gap
+to get stuck in. The slope down to the water exists only on the screen (`elevation.ts`).
+
+**Damage:** the server only says three things in each `Snapshot`: how many hard hits the car took, which
+side the last one came from and how strong it was. A counter is safer than a "crashed now" flag: if the
+page misses one message, the number in the next one still tells that something happened. The dent is
+made on the screen (`damage.ts`). All cars of a model share one body, so nothing is bent for real: the
+vertex shader, the part that places each point, pushes the points near the hit inwards. Each car has its
+own short list of hits. In the traffic, where one order draws many cars, each car carries its dent as
+an extra number beside its position (an *instanced attribute*).
+
+**Waves:** `waves.ts` has one formula that gives the height of the sea for a place and a moment. The
+vertex shader uses it for the shape and the fragment shader, which colours each dot, asks it again to
+know where the foam goes. The sound reads the same clock, so a wave is heard when it breaks.
+
+**The surface of the water** comes from two pictures that repeat without a seam. `water-relief` holds the
+slope of small ripples: thousands of little waves added up with an FFT (*fast Fourier transform*), as film
+oceans are made. The shader reads it at three sizes, each moving its own way, so the eye never finds the
+repetition. `foam` holds a lace and bubbles; "how much foam is here" decides how much of the lace is filled,
+so the foam opens and closes instead of just fading. On the sand, a formula says how far each wave climbs at
+each point, and the water beyond it is not drawn: that is the ragged edge.
+
+**Problem found:** the edge of the sea was a perfectly straight line, because the water was a flat plate that
+ended there. Now it goes on over the sand as a thin, transparent sheet.
+
+**Problem found:** two pieces of shader used the same variable name, and the body of every car
+disappeared. The build does not catch this kind of error: set `checkShaderErrors` to `true` in
+`scene.ts` while editing shaders, and look at the game.
 
 **Why it stays light:** repeated pieces (windows, lampposts, parked cars) are drawn in one
 go, and the bots use a simpler version of the model. All ten cars drive the same: the
@@ -346,16 +416,19 @@ Referee's speed limit follows the car's (`Car.TOP_SPEED_WITH_NITRO`).
 
 ### Sound
 Tool: the browser's **Web Audio API**. Sound sources go through filters and volumes until
-the speakers, like cables between boxes. Everything is in `sound.ts`.
+the speakers, like cables between boxes. `samples.ts` lists the recordings and `sound.ts` plays them.
 
 | Sound | How it is made |
 |---|---|
-| engine | one small explosion per cylinder, in a loop that plays faster as the revs go up |
-| each car's voice | number of cylinders, uneven firing ("gallop" of an old V8) and turbo, in `garage.ts` |
-| gear change | a very short cut in the power, and the turbo letting the air out |
-| tyres | noise through two narrow filters: only the screech is left |
-| nitro and wind | noise through wide filters that open up |
-| collision | a low thump, a crunch and three metal notes that do not match |
+| engine | real engines recorded at several revs, each one a loop; the two closest to the current revs play together, slightly faster or slower |
+| each car's voice | three families: old V8, turbo and exotic (V8, V10 and V12); the number of cylinders shifts the note |
+| gear change | a very short cut in the power, a click, a bang in the exhaust and the turbo letting the air out |
+| tyres | a recorded burnout and a squeal, higher when the car is faster |
+| nitro | recorded compressed air |
+| wind | the only noise still made in code, through a wide filter |
+| collision | a thud, and then metal or broken glass depending on the force |
+| sea | a steady roar, plus one recording of a breaking wave for each wave on the screen; both fade with distance |
+| music by the sea | its own volume goes down from the avenue to the water (*ducking*, what a radio does when someone speaks); measured at the water, the sea is about 19 dB above the music |
 | rivals | only the 4 closest; each on its side, changing pitch as it passes (Doppler effect) |
 | street | an echo made of noise that fades away (convolution) |
 
@@ -364,3 +437,11 @@ A limiter at the end holds the peaks when everything sounds at once.
 **Problem found:** the first version was too loud and distorted. We recorded a lap on
 autopilot and measured it: the level fell from -8.5 to -19 LUFS (the unit of perceived
 loudness), with no peak above the limit and still at 60 frames per second.
+
+**Problem found:** engines made in code sounded fake. A real engine is never perfectly regular,
+and that is hard to invent, so we changed to recordings. A recording of someone revving goes up
+and down all the time, and a loop needs a steady note. A Python script measured the note at every
+instant, stretched the recording until it was steady, and sewed the pieces where the waves fit.
+
+**Second problem:** the first mix was too low (110 to 300 Hz), which small speakers can barely play.
+We compared it with the original recordings and moved it to where they are (300 to 600 Hz).

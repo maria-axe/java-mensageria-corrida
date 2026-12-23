@@ -1,22 +1,29 @@
 import * as THREE from 'three';
 import { Piece, distance, repeatPieces, seededRandom, texture } from './shapes';
 import { Lamppost, groundLight } from './lights';
+import { weathered, wornPaint } from './surfaces';
+import { CREST, DECK, FOOT, heightAt } from './elevation';
 
-// The expressway north of the city, in the mood of a Tokyo night: six lanes, walls with a line of
-// light, green signs over the road, big screens, a tunnel and a red tower.
+// The expressway north of the city, in the mood of a Tokyo night: a road on pillars that winds between
+// glass towers, with noise barriers, green signs, a covered stretch, viaducts overhead and a red tower.
 
 export interface Way { points: THREE.Vector2[]; half: number }
 interface Spot { x: number; z: number; heading: number; along: number }
 
 const BLOCK = 24;          // length of each piece of wall
 const TUNNEL = 72;         // height of the ceiling
-export const TOWER = new THREE.Vector2(-1650, -4350);
-const SCREENS = [['KAFKA COLA', '#ff2d55'], ['RAMEN 24H', '#ffb020'], ['RABBIT AIR', '#35d0ff'], ['KARAOKE', '#ff5ae0'],
-  ['SPARK ENERGY', '#8dff5a'], ['ACK HOTEL', '#7aa2ff'], ['SUSHI THREAD', '#ff7a3d'], ['PARTITION TV', '#5affd2']];
+export const TOWER = new THREE.Vector2(-1650, -4480);
+/** Roads that pass over the expressway. Nobody drives there: they are scenery. */
+export const VIADUCTS = [{ x: 0, z: -4150, width: 7800, depth: 116 }, { x: 300, z: -5600, width: 116, depth: 2800 }];
+const UPPER = DECK + 96;
+const SCREENS = [['カフカコーラ', '#ff2d55'], ['らあめん 24H', '#ffb020'], ['ラビット航空', '#35d0ff'], ['カラオケ館', '#ff5ae0'],
+  ['スパーク電機', '#8dff5a'], ['ACK ホテル', '#7aa2ff'], ['寿司スレッド', '#ff7a3d'], ['東京 NIGHT', '#5affd2']];
 
 /** "mouths" are the x of the streets that arrive from the city. Returns the lamps. */
-export function createExpressway(scene: THREE.Scene, way: Way, mouths: number[], streetWidth: number): Lamppost[] {
-  const lamps: Lamppost[] = [];
+export function createExpressway(world: THREE.Scene, way: Way, mouths: number[], streetWidth: number): Lamppost[] {
+  const lamps: Lamppost[] = [], scene = new THREE.Group();
+  scene.position.y = DECK; // everything on the road is measured from the road
+  world.add(scene);
   const spots = walk(way.points, BLOCK), start = way.points[0].y;
   const top = Math.min(...way.points.map((p) => p.y));
   const inTunnel = (s: { x: number; z: number }, slack = 0) => Math.abs(s.z - top) < 5 && s.x < -1000 + slack && s.x > -2150 - slack;
@@ -24,12 +31,16 @@ export function createExpressway(scene: THREE.Scene, way: Way, mouths: number[],
   const box = new THREE.BoxGeometry(1, 1, 1);
 
   // walls, with a line of light on top; open where the streets arrive
-  const walls: Piece[] = [], lines: Piece[] = [], white: Piece[] = [], chevrons: Piece[] = [];
+  const walls: Piece[] = [], lines: Piece[] = [], white: Piece[] = [], chevrons: Piece[] = [], glass: Piece[] = [], ribs: Piece[] = [];
   spots.forEach((s, i) => {
     for (const side of [-1, 1]) {
       const p = beside(s, side * (way.half + 3));
       if (p.z > start && mouths.some((x) => Math.abs(x - p.x) < streetWidth / 2 + BLOCK / 2)) continue;
-      walls.push({ ...p, y: 5, spin: -s.heading, scale: new THREE.Vector3(BLOCK * 1.18, 11, 5) });
+      walls.push({ ...p, y: -3, spin: -s.heading, scale: new THREE.Vector3(BLOCK * 1.18, 27, 5) });
+      if ((i + (side > 0 ? 40 : 0)) % 80 < 44 && !inTunnel(s, 40)) {
+        glass.push({ ...p, y: 27, spin: -s.heading, scale: new THREE.Vector3(BLOCK * 1.05, 32, 0.8) });
+        ribs.push({ ...beside(s, side * (way.half + 4)), y: 26, spin: -s.heading, scale: new THREE.Vector3(1.6, 35, 2) });
+      }
       if (!inTunnel(s)) lines.push({ ...p, y: 11.8, spin: -s.heading, scale: new THREE.Vector3(BLOCK * 1.18, 2, 2), color: side > 0 ? 0x4aa8ff : 0xff7a2a });
       const edge = beside(s, side * (way.half - 9));
       white.push({ ...edge, y: 0.12, spin: -s.heading, scale: new THREE.Vector3(BLOCK * 1.05, 1, 2) });
@@ -43,9 +54,10 @@ export function createExpressway(scene: THREE.Scene, way: Way, mouths: number[],
       white.push({ ...beside(s, (lane * way.half) / 3), y: 0.12, spin: -s.heading, scale: new THREE.Vector3(BLOCK, 1, 1.7) });
     }
   });
-  repeatPieces(scene, box, new THREE.MeshStandardMaterial({ color: 0x8b8d90, roughness: 0.8, envMapIntensity: 0.3 }), walls);
+  repeatPieces(scene, box, weathered(new THREE.MeshStandardMaterial({ color: 0x8b8d90, roughness: 0.8, envMapIntensity: 0.3 }), 'concrete', { size: 90, stains: 1 }), walls);
   repeatPieces(scene, box, bright(3.2), lines);
-  repeatPieces(scene, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xd2d2cc, roughness: 0.7, envMapIntensity: 0.3 }), white);
+  repeatPieces(scene, box, new THREE.MeshStandardMaterial({ color: 0x8fb6c8, transparent: true, opacity: 0.2, roughness: 0.1, depthWrite: false }), glass);
+  repeatPieces(scene, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), wornPaint(new THREE.MeshStandardMaterial({ color: 0xd2d2cc, roughness: 0.7, envMapIntensity: 0.3 })), white);
   const arrow = texture(128, 100, (c) => {
     c.fillStyle = '#0b0b0b';
     c.fillRect(0, 0, 128, 100);
@@ -61,6 +73,7 @@ export function createExpressway(scene: THREE.Scene, way: Way, mouths: number[],
 
   // tall lamps on both sides, one after the other
   const iron = new THREE.MeshStandardMaterial({ color: 0x565c64, roughness: 0.5, metalness: 0.6 });
+  repeatPieces(scene, box, iron, ribs);
   const poles: Piece[] = [], arms: Piece[] = [], bulbs: Piece[] = [];
   spots.forEach((s, i) => {
     if (i % 7) return;
@@ -72,18 +85,21 @@ export function createExpressway(scene: THREE.Scene, way: Way, mouths: number[],
       arms.push({ x: (post.x + lamp.x) / 2, z: (post.z + lamp.z) / 2, y: 96, spin: -s.heading, scale: new THREE.Vector3(1.3, 1.3, 71) });
       bulbs.push({ ...lamp, y: 94.8, spin: -s.heading, scale: new THREE.Vector3(5, 1.2, 14) });
     }
-    const color = tunnel ? 0xff9a3c : 0xffb765;
+    const color = tunnel ? 0xff9a3c : 0xd6e4ff;
     lamps.push({ ...lamp, color });
     groundLight.paint(lamp.x, lamp.z, 250, color, 0.75);
   });
   repeatPieces(scene, new THREE.CylinderGeometry(1, 1.8, 96, 8), iron, poles);
   repeatPieces(scene, box, iron, arms);
-  repeatPieces(scene, box, bright(7, 0xffc98a), bulbs);
+  repeatPieces(scene, box, bright(7, 0xdbe7ff), bulbs);
 
   tunnel(scene, spots.filter((s) => inTunnel(s)), way.half, beside);
   signs(scene, spots, way.half, iron, (s) => inTunnel(s, 260) || Math.abs(turnAt(spots, spots.indexOf(s))) > 0.02);
   screens(scene, spots, way.half, iron, beside, (s) => inTunnel(s, 120), mouths, start);
-  tower(scene);
+  tower(world);
+  pillars(world, spots, way.half);
+  viaducts(world, way);
+  for (const x of mouths) ramp(world, x, streetWidth / 2);
   return lamps;
 }
 
@@ -115,7 +131,7 @@ function bright(strength: number, color = 0xffffff): THREE.MeshBasicMaterial {
   return mat;
 }
 
-function tunnel(scene: THREE.Scene, spots: Spot[], half: number, beside: (s: Spot, d: number) => { x: number; z: number }): void {
+function tunnel(scene: THREE.Object3D, spots: Spot[], half: number, beside: (s: Spot, d: number) => { x: number; z: number }): void {
   const first = spots[0], last = spots[spots.length - 1], length = first.x - last.x + BLOCK, middle = (first.x + last.x) / 2;
   const tiles = texture(256, 128, (c) => {
     c.fillStyle = '#8d8a80';
@@ -129,7 +145,7 @@ function tunnel(scene: THREE.Scene, spots: Spot[], half: number, beside: (s: Spo
   tiles.wrapS = THREE.RepeatWrapping;
   tiles.repeat.set(length / 120, 1);
   const wall = new THREE.MeshStandardMaterial({ map: tiles, emissiveMap: tiles, emissive: 0xff9a4a, emissiveIntensity: 0.32, roughness: 0.4 });
-  const concrete = new THREE.MeshStandardMaterial({ color: 0x55585c, emissive: 0x3a2412, emissiveIntensity: 0.5, roughness: 0.9 });
+  const concrete = weathered(new THREE.MeshStandardMaterial({ color: 0x55585c, emissive: 0x3a2412, emissiveIntensity: 0.5, roughness: 0.9 }), 'concrete', { size: 120 });
   const part = (width: number, height: number, depth: number, x: number, y: number, z: number, mat: THREE.Material) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), mat);
     mesh.position.set(x, y, z);
@@ -149,8 +165,8 @@ function tunnel(scene: THREE.Scene, spots: Spot[], half: number, beside: (s: Spo
 }
 
 /** Green signs that cover the whole road, on the straights. */
-function signs(scene: THREE.Scene, spots: Spot[], half: number, iron: THREE.Material, skip: (s: Spot) => boolean): void {
-  const texts = [['Shore', 'Centro', 'Port'], ['Bay Loop', 'Uptown', 'Lagoa'], ['Airport', 'Tunnel', 'Centro'], ['Uptown', 'Shore', 'Lookout']];
+function signs(scene: THREE.Object3D, spots: Spot[], half: number, iron: THREE.Material, skip: (s: Spot) => boolean): void {
+  const texts = [['新宿 Shinjuku', '渋谷 Shibuya', '銀座 Ginza'], ['湾岸 Bayshore', '上野 Ueno', '品川 Shinagawa'], ['空港 Airport', '池袋 Ikebukuro', '横浜 Yokohama'], ['銀座 Ginza', '湾岸 Bayshore', '新宿 Shinjuku']];
   let which = 0, last = -Infinity;
   for (const s of spots) {
     if (s.along < 500 || s.along - last < 900 || skip(s)) continue;
@@ -167,10 +183,18 @@ function signs(scene: THREE.Scene, spots: Spot[], half: number, iron: THREE.Mate
       c.strokeRect(x + 20, 20, 472, 216);
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      c.font = 'bold 84px sans-serif';
-      c.fillText(name, x + 256, 92, 430);
+      const [japanese, english] = name.split(' ');
+      c.font = '700 96px Signs, sans-serif';
+      c.fillText(japanese, x + 290, 84);
+      c.font = 'bold 44px sans-serif';
+      c.fillText(english, x + 290, 158);
+      c.fillText(`↑ ${(i + 1) * 2} km`, x + 290, 206);
+      c.fillStyle = '#1f6fd0'; // the number of the route
+      c.fillRect(x + 40, 84, 104, 84);
+      c.strokeRect(x + 40, 84, 104, 84);
+      c.fillStyle = '#fff';
       c.font = 'bold 60px sans-serif';
-      c.fillText(`${number}   ↑   ${(i + 1) * 2} km`, x + 256, 184, 430);
+      c.fillText(number, x + 92, 130);
     }));
     map.anisotropy = 8;
     const width = half * 1.7, board = new THREE.Mesh(new THREE.PlaneGeometry(width, width / 6),
@@ -192,7 +216,7 @@ function signs(scene: THREE.Scene, spots: Spot[], half: number, iron: THREE.Mate
 }
 
 /** Screens on posts beyond the walls, turned to whoever arrives. */
-function screens(scene: THREE.Scene, spots: Spot[], half: number, iron: THREE.Material,
+function screens(scene: THREE.Object3D, spots: Spot[], half: number, iron: THREE.Material,
                  beside: (s: Spot, d: number) => { x: number; z: number }, skip: (s: Spot) => boolean, mouths: number[], start: number): void {
   const places: Piece[][] = SCREENS.map(() => []), posts: Piece[] = [];
   let n = 0;
@@ -204,7 +228,7 @@ function screens(scene: THREE.Scene, spots: Spot[], half: number, iron: THREE.Ma
     if (distance({ x: p.x, y: p.z }, [spots.map((q) => new THREE.Vector2(q.x, q.z))]) < half + 45) return;
     const y = 74 + seededRandom(n) * 34;
     places[n++ % SCREENS.length].push({ ...p, y, spin: Math.atan2(-Math.cos(s.heading), -Math.sin(s.heading)) - side * 0.35 });
-    posts.push({ ...p, y: y / 2 - 10, scale: new THREE.Vector3(5, y - 20, 5) });
+    posts.push({ ...p, y: (y - 20 - DECK) / 2, scale: new THREE.Vector3(5, y - 20 + DECK, 5) });
     groundLight.paint(p.x, p.z, 260, parseInt(SCREENS[(n - 1) % SCREENS.length][1].slice(1), 16), 0.5);
   });
   repeatPieces(scene, new THREE.BoxGeometry(1, 1, 1), iron, posts);
@@ -230,7 +254,7 @@ function screens(scene: THREE.Scene, spots: Spot[], half: number, iron: THREE.Ma
       c.fillStyle = '#fff';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      c.font = 'bold italic 82px sans-serif';
+      c.font = '700 80px Signs, sans-serif';
       c.fillText(text, 256, 132, 470);
       c.strokeStyle = color;
       c.lineWidth = 12;
@@ -242,6 +266,67 @@ function screens(scene: THREE.Scene, spots: Spot[], half: number, iron: THREE.Ma
     repeatPieces(scene, mesh, front, places[which]);
     repeatPieces(scene, new THREE.BoxGeometry(94, 48, 4), back, places[which]);
   });
+}
+
+/** Concrete pillars with a beam across, one every few metres. */
+function pillars(world: THREE.Scene, spots: Spot[], half: number): void {
+  const pieces: Piece[] = [];
+  spots.forEach((s, i) => {
+    if (i % 8) return;
+    pieces.push({ x: s.x, y: (DECK - 26) / 2, z: s.z, spin: -s.heading, scale: new THREE.Vector3(22, DECK - 26, 44) });
+    pieces.push({ x: s.x, y: DECK - 20, z: s.z, spin: -s.heading, scale: new THREE.Vector3(24, 13, half * 2 - 10) });
+  });
+  repeatPieces(world, new THREE.BoxGeometry(1, 1, 1), weathered(new THREE.MeshStandardMaterial({ color: 0x6a6d70, roughness: 0.9 }), 'concrete', { size: 90, stains: 1 }), pieces);
+}
+
+/** Higher roads that cross over this one, with a line of light on each side. */
+function viaducts(world: THREE.Scene, way: Way): void {
+  const concrete: Piece[] = [], lights: Piece[] = [];
+  for (const { x, z, width, depth } of VIADUCTS) {
+    const alongX = width > depth, length = Math.max(width, depth), wide = Math.min(width, depth);
+    const at = (a: number, d: number) => alongX ? { x: x + a, z: z + d } : { x: x + d, z: z + a };
+    const size = (a: number, y: number, d: number) => alongX ? new THREE.Vector3(a, y, d) : new THREE.Vector3(d, y, a);
+    concrete.push({ ...at(0, 0), y: UPPER, scale: size(length, 14, wide) });
+    for (const side of [-1, 1]) {
+      concrete.push({ ...at(0, side * wide / 2), y: UPPER + 6, scale: size(length, 28, 4) });
+      lights.push({ ...at(0, side * (wide / 2 + 2.4)), y: UPPER + 14, scale: size(length, 1.6, 1), color: alongX ? 0xff7a2a : 0x4aa8ff });
+    }
+    for (let a = -length / 2 + 60; a < length / 2; a += 150) {
+      const p = at(a, 0);
+      if (distance({ x: p.x, y: p.z }, [way.points]) < way.half + 40) continue; // not on the road below
+      concrete.push({ ...p, y: UPPER / 2, scale: size(20, UPPER, 34) });
+    }
+  }
+  repeatPieces(world, new THREE.BoxGeometry(1, 1, 1), weathered(new THREE.MeshStandardMaterial({ color: 0x63666a, roughness: 0.9 }), 'concrete', { size: 120, stains: 1 }), concrete);
+  repeatPieces(world, new THREE.BoxGeometry(1, 1, 1), bright(2.6), lights);
+}
+
+/** Walls, line of light and markings of a street that climbs to the expressway. */
+function ramp(world: THREE.Scene, x: number, half: number): void {
+  const strip = (from: (h: number) => [number, number], to: (h: number) => [number, number], mat: THREE.Material, dashed = false) => {
+    const p: number[] = [], index: number[] = [], steps = 40;
+    for (let i = 0; i <= steps; i++) {
+      const z = FOOT + ((CREST - FOOT) * i) / steps, h = heightAt(z);
+      for (const [px, y] of [from(h), to(h)]) p.push(px, y, z);
+      const k = i * 2;
+      if (i < steps && !(dashed && i % 2)) index.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+    }
+    const shape = new THREE.BufferGeometry();
+    shape.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    shape.setIndex(index);
+    shape.computeVertexNormals();
+    mat.side = THREE.DoubleSide;
+    world.add(new THREE.Mesh(shape, mat));
+  };
+  const concrete = weathered(new THREE.MeshStandardMaterial({ color: 0x8b8d90, roughness: 0.8, envMapIntensity: 0.3 }), 'concrete', { size: 90, stains: 1 });
+  for (const side of [-1, 1]) {
+    const inner = x + side * (half + 1), outer = x + side * (half + 6);
+    strip((h) => [inner, h - 2], (h) => [inner, h + 11], concrete);
+    strip((h) => [inner, h + 11], (h) => [outer, h + 11], concrete);
+    strip(() => [outer, -2], (h) => [outer, h + 11], concrete);
+    strip((h) => [inner - side * 0.4, h + 9.6], (h) => [inner - side * 0.4, h + 11.4], bright(3, side > 0 ? 0x4aa8ff : 0xff7a2a));
+  }
+  strip((h) => [x - 1, h + 0.35], (h) => [x + 1, h + 0.35], new THREE.MeshBasicMaterial({ color: 0xa87a20 }), true);
 }
 
 /** A lattice tower, red and white, lit from below. */

@@ -15,14 +15,15 @@ RabbitMQ and Kafka.
 - **C4:** laps and standings; when the first one arrives, the race stops and shows the
   podium (1st, 2nd and 3rd).
 - **C5 Pit:** tyres wear out, and the car must stop for a pit stop.
-- **C6:** better visuals for cars, track and scenery.
+- **C6:** better visuals for cars, track and scenery: surfaces look like real, used materials,
+  at 60 frames per second. The road is rough, with only soft reflections.
 - **C7:** a night city inspired by Rio de Janeiro, with a minimap and a start screen.
 - **C8:** choose between ten original cars, inspired by classics; the difference is only visual.
 - **C9 Pause:** pausing freezes every car on the server; from there you can restart or go
   back to the menu. Leaving the window also pauses.
 - **C10 Collisions:** cars do not pass through each other; whoever hits from behind loses speed.
-- **C11 Sound:** engine, nitro, tyres, collisions, pit and sea made in code, plus free-license
-  songs; music and effects have separate volumes.
+- **C11 Sound:** engine, nitro, tyres, collisions and horns from real, free-license recordings; the
+  engine follows the revs and each kind of car has its own voice. Free-license songs; music and effects have separate volumes.
 - **C12 Open world:** the game starts in free roam, in a city with open side streets. Three
   races wait at points marked on the street and on the map; the player drives to one and
   chooses to start. After a race, or on leaving it, the player continues in the city.
@@ -30,8 +31,15 @@ RabbitMQ and Kafka.
   detour is not shorter; otherwise the map shows where to come back. One of the races runs
   along the whole beach avenue.
 - **C14 Expressway:** north of the city there is a one-way expressway in the mood of a Tokyo
-  night: six lanes, long bends, a tunnel, green signs and big screens. Three ramps link it to
-  the city, it has its own fast traffic, and the third race runs on it.
+  night: raised on pillars, between glass towers, with six lanes, long bends, viaducts above, a
+  tunnel, Japanese signs, neon and big screens. Three ramps climb to it from the city, it has its own fast traffic, and the third race runs on it.
+- **C15 Beach:** the player can drive on the sand, down to the edge of the water, through four signed
+  entrances. Sand is slower and more slippery than asphalt, and the wheels leave tracks on it.
+- **C16 Damage:** a hard crash dents the car where it was hit, cracks the glass, breaks the lamps and
+  throws pieces on the road. The other vehicle is marked too. The damage is only visual; the pit and
+  a new race repair it.
+- **C17 Waves:** tall waves rise, break and run up the sand, and are heard louder near the water.
+  By the sea the music goes down and the sea is what one hears; away from it, or paused, the music is back.
 - **C13 Living city:** there are cars, taxis, buses and police patrols. They
   keep to their lane, obey the traffic lights, signal, queue and give way. They stop behind
   the player and honk; a hit pushes them off their lane and later they drive on.

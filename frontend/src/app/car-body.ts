@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { carFinish } from './surfaces';
 
 // Builds a car body from measurements, with no 3D file.
 // The idea is that of a model maker: sections along the length, joined by a skin.
@@ -166,6 +167,7 @@ export class Sheet {
   static readonly CREASE = 'rgba(10,255,0,0.85)';
 
   readonly screen = document.createElement('canvas');
+  readonly plates = new THREE.Vector4(0, 0, 0, 0); // licence plates: bottom and height, front and back
   private readonly c: CanvasRenderingContext2D;
 
   constructor() {
@@ -188,12 +190,12 @@ export class Sheet {
   }
   side(d: (l: Pencil) => void): void { this.view(0, 0, 2048, 560, 2.5, (c) => d(new Pencil(c))); }
   above(d: (l: Pencil) => void): void { this.view(0, 560, 2048, 436, 2.5, (c) => d(new Pencil(c))); } // y = distance from the middle
-  front(d: (l: Pencil) => void): void { this.view(0, 1000, 436, 536, 0, (c) => d(new Pencil(c))); }  // x = distance from the middle
-  back(d: (l: Pencil) => void): void { this.view(440, 1000, 436, 536, 0, (c) => d(new Pencil(c))); }
+  front(d: (l: Pencil) => void): void { this.view(0, 1000, 436, 536, 0, (c) => d(new Pencil(c, (y, high) => { this.plates.x = y; this.plates.y = high; }))); }  // x = distance from the middle
+  back(d: (l: Pencil) => void): void { this.view(440, 1000, 436, 536, 0, (c) => d(new Pencil(c, (y, high) => { this.plates.z = y; this.plates.w = high; }))); }
 }
 
 export class Pencil {
-  constructor(private readonly c: CanvasRenderingContext2D) {}
+  constructor(private readonly c: CanvasRenderingContext2D, private readonly plate?: (y: number, high: number) => void) {}
 
   /** Polygon with rounded corners. */
   shape(color: string, points: number[], corner = 0.02): this {
@@ -208,6 +210,7 @@ export class Pencil {
     return this;
   }
   box(color: string, x: number, y: number, width: number, height: number, corner = 0.012): this {
+    if (color === Sheet.WHITE && x === -0.1) this.plate?.(y, height);
     return this.shape(color, [x, y, x + width, y, x + width, y + height, x, y + height], corner);
   }
   line(color: string, thickness: number, points: number[]): this {
@@ -235,17 +238,36 @@ export class Pencil {
 
 /** Car paint: reads the sheet from the front, side or top, according to the surface direction. */
 export function paintwork(sheet: THREE.Texture, f: BodyShape, color: number, lit: boolean): THREE.MeshPhysicalMaterial {
-  const mat = new THREE.MeshPhysicalMaterial({ color: color, metalness: 0.5, roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.26 });
+  const mat = new THREE.MeshPhysicalMaterial({ color: color, metalness: 0.5, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.18 });
   mat.onBeforeCompile = (p) => {
     p.uniforms['sheet'] = { value: sheet };
     p.uniforms['wheels'] = { value: new THREE.Vector4(f.axles[0], f.axles[1], f.radius, f.radius * 1.09) };
+    p.uniforms['plates'] = { value: sheet.userData['plates'] };
+    p.uniforms['plate'] = { value: sheet.userData['plate'] };
+    const roof = f.roof, inside = (roof[0][0] + roof[roof.length - 1][0]) / 2;
+    p.uniforms['seats'] = { value: new THREE.Vector2(inside, valueAt(f.hood, inside)) };
     p.uniforms['lit'] = { value: lit ? 1 : 0.03 };
-    p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot;\nvarying vec3 vHeading;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = position;\nvHeading = normal;');
+    p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot;\nvarying vec3 vHeading;\nvarying vec3 vEye;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+      vSpot = position; vHeading = normal;
+      mat4 whole = modelMatrix;
+      #ifdef USE_INSTANCING
+        whole = whole * instanceMatrix;
+      #endif
+      vEye = (inverse(whole) * vec4(cameraPosition, 1.0)).xyz;`);
     p.fragmentShader = p.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vSpot; varying vec3 vHeading;
-      uniform sampler2D sheet; uniform vec4 wheels; uniform float lit;
-      vec4 drawing;`)
+      varying vec3 vSpot; varying vec3 vHeading; varying vec3 vEye;
+      uniform sampler2D sheet, plate; uniform vec4 wheels, plates; uniform vec2 seats; uniform float lit;
+      vec4 drawing;
+      float block(vec3 p, vec3 half_) { vec3 q = abs(p) - half_; return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - 0.04; }
+      float cockpit(vec3 p) { // seats, dashboard and steering wheel, seen through the glass
+        p.xy -= seats;
+        vec3 q = vec3(p.x + 0.12 * p.y, p.y, abs(p.z) - 0.36);
+        float d = min(block(q - vec3(0.0, -0.14, 0.0), vec3(0.05, 0.27, 0.19)), block(q - vec3(-0.01, 0.23, 0.0), vec3(0.025, 0.05, 0.09)));
+        d = min(d, block(p - vec3(0.86, -0.1, 0.0), vec3(0.2, 0.06, 0.62)));
+        vec3 w = p - vec3(0.52, 0.0, -0.36);
+        return min(d, length(vec2(length(w.yz) - 0.16, w.x + w.y * 0.35)) - 0.016);
+      }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       if (abs(vSpot.z) > 0.5 && min(distance(vSpot.xy, vec2(wheels.x, wheels.z)), distance(vSpot.xy, vec2(wheels.y, wheels.z))) < wheels.w) discard;
       vec3 heading = abs(vHeading); float dz = max(abs(vSpot.z), 0.012); vec2 where;
@@ -253,15 +275,54 @@ export function paintwork(sheet: THREE.Texture, f: BodyShape, color: number, lit
       else if (heading.z > heading.y) where = vec2((vSpot.x + 2.5) * ${SCALE}, 560.0 - vSpot.y * ${SCALE});
       else where = vec2((vSpot.x + 2.5) * ${SCALE}, 996.0 - min(dz, 1.05) * ${SCALE});
       drawing = textureGrad(sheet, where / vec2(2048.0, 1536.0), dFdx(vSpot.xy) * 0.2, dFdy(vSpot.xy) * 0.2);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(drawing.r * drawing.r), drawing.g);`)
+      glassy = drawing.g * step(drawing.r, 0.03) * step(drawing.b, 0.05);
+      vec3 drawn = vec3(drawing.r * drawing.r);
+      float crisp = 1.0 - smoothstep(0.004, 0.012, length(fwidth(vSpot)));
+      vec2 flat_ = heading.x > heading.z ? vSpot.zy : vSpot.xy;
+      if (drawing.g > 0.9 && drawing.b < 0.05 && abs(drawing.r - 0.11) < 0.025) { // grille: honeycomb
+        vec2 g = flat_ / vec2(0.034, 0.03); g.x += 0.5 * mod(floor(g.y), 2.0);
+        vec2 e = abs(fract(g) - 0.5);
+        drawn = mix(drawn, vec3(0.16) * smoothstep(0.33, 0.43, max(e.x, e.y * 0.9 + e.x * 0.35)), crisp);
+      }
+      #ifdef DENTS
+        if (glassy > 0.5 && vHurt > 0.012) { // cracked glass: the borders between random cells
+          vec2 v = flat_ / 0.075, cell = floor(v);
+          float first = 9.0, second = 9.0;
+          for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+            vec2 q = cell + vec2(i, j), at = q + vec2(dentNoise(vec3(q, 1.0)), dentNoise(vec3(q, 2.0)));
+            float far = distance(v, at);
+            if (far < first) { second = first; first = far; } else second = min(second, far);
+          }
+          drawn += 0.3 * (1.0 - smoothstep(0.0, 0.07, second - first)) * smoothstep(0.012, 0.05, vHurt);
+        }
+      #endif
+      vec2 plateAt = heading.x > max(heading.y, heading.z) ? (vSpot.x > 0.0 ? plates.xy : plates.zw) : vec2(0.0);
+      if (plateAt.y > 0.0 && abs(vSpot.z) < 0.205 && vSpot.y > plateAt.x && vSpot.y < plateAt.x + plateAt.y)
+        drawn = texture2D(plate, vec2(0.5 + vSpot.z / 0.41 * (vSpot.x > 0.0 ? -1.0 : 1.0), (vSpot.y - plateAt.x) / plateAt.y)).rgb * 0.8;
+      diffuseColor.rgb = mix(diffuseColor.rgb, drawn, drawing.g);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       roughnessFactor = mix(roughnessFactor, drawing.r < 0.035 || (drawing.b > 0.05 && drawing.b < 0.1) ? 0.04 : 0.45, drawing.g);`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
       metalnessFactor = mix(metalnessFactor, drawing.r > 0.45 && drawing.r < 0.7 ? 1.0 : 0.0, drawing.g);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      totalEmissiveRadiance += lit * drawing.g * (vec3(0.95, 0.97, 1.0) * 1.7 * smoothstep(0.88, 0.98, drawing.r) + vec3(2.6, 0.05 + 0.6 * smoothstep(0.5, 0.6, drawing.r), 0.02) * drawing.b * drawing.b);`);
+      if (drawing.g > 0.9 && drawing.r < 0.03 && drawing.b < 0.05) {
+        vec3 along = normalize(vSpot - vEye), p = vSpot;
+        float d = 1.0, gone = 0.0;
+        for (int i = 0; i < 16 && d > 0.006 && gone < 1.8; i++) { d = cockpit(p); p += along * d; gone += d; }
+        float through = 1.0 - pow(1.0 - abs(dot(normalize(vHeading), along)), 3.0);
+        vec3 air = d < 0.02 ? vec3(0.075, 0.068, 0.062) * smoothstep(-0.35, 0.45, p.y - seats.y) * (0.6 + 0.4 * clamp(cockpit(p + vec3(0.0, 0.05, 0.03)) * 20.0, 0.0, 1.0)) : vec3(0.006, 0.007, 0.01);
+        totalEmissiveRadiance += air * through;
+      }
+      // lamps: small prisms in the lens, brighter in the middle of each one
+      vec2 prism = abs(fract(flat_ / 0.021) - 0.5);
+      float lens = mix(0.62, 1.25 - 1.7 * max(prism.x, prism.y), crisp);
+      float working = 1.0;
+      #ifdef DENTS
+        working = 1.0 - 0.97 * smoothstep(0.05, 0.12, vHurt); // a broken lamp
+      #endif
+      totalEmissiveRadiance += working * lit * drawing.g * mix(1.0, lens, step(0.1, drawing.b)) * (vec3(0.95, 0.97, 1.0) * 1.7 * smoothstep(0.88, 0.98, drawing.r) + vec3(2.6, 0.04 + 0.6 * smoothstep(0.5, 0.6, drawing.r), 0.02) * drawing.b * drawing.b);`);
   };
-  return mat;
+  return carFinish(mat);
 }
 
 export function buildShape(f: BodyShape, detail: Detail): THREE.BufferGeometry[] {

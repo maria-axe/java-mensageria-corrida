@@ -5,6 +5,7 @@ import blackout.events.Publisher;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /** One race: your car and the bots, each bot in its own thread. */
@@ -12,18 +13,18 @@ public class Race implements AutoCloseable {
     public static final int LAPS = 3;
     private static final int STEP_MS = 16;
     private static final int STEPS_PER_TELEMETRY = 6; // about 10 per second
+    private static final long PIT_WAIT_MS = 10_000;
 
     private volatile long startLine;
     private volatile boolean paused;     // written by the WebSocket thread, read by everyone
     private long pausedAt;
-    private final String raceId = java.util.UUID.randomUUID().toString().substring(0, 8);
+    private final String raceId = UUID.randomUUID().toString().substring(0, 8);
     private final Track track;
     private final int laps;
     private volatile boolean over;   // written by the winner, read by everyone
     private volatile List<Snapshot> result; // standings frozen at the end
     private volatile Publisher publisher = event -> true; // by default, nobody listens
     private int playerSteps;
-    private static final long PIT_WAIT_MS = 10_000;
     private volatile Pit pit; // with no pit, nobody stops
     private final AtomicInteger finishCount = new AtomicInteger();
     private final Competitor player;

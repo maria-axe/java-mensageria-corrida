@@ -13,11 +13,12 @@ public class CityController {
     public record Circuit(String name, double width, List<Track.Point> line) { }
 
     public record Layout(int width, int height, double asphaltWidth, double streetWidth,
-                         List<City.Street> streets, List<City.Street> ramps, List<Circuit> races) { }
+                         List<City.Street> streets, List<City.Street> ramps, List<Circuit> races,
+                         City.Beach beach) { }
 
     @GetMapping("/api/city")
     public Layout city() {
         return new Layout(Track.WIDTH, Track.HEIGHT, Track.ASPHALT_WIDTH, City.STREET_WIDTH, City.RIO.streets(), City.RIO.ramps(),
-                Track.ALL.stream().map(t -> new Circuit(t.name(), t.width(), t.line())).toList());
+                Track.ALL.stream().map(t -> new Circuit(t.name(), t.width(), t.line())).toList(), City.BEACH);
     }
 }

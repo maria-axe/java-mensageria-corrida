@@ -1,9 +1,12 @@
 import * as THREE from 'three';
+import { carbon, carFinish, rubber } from './surfaces';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { Snapshot } from './scene';
+import { SEA_LEVEL, heightAt, slopeAt } from './elevation';
 import { softSpot } from './effects';
 import { Detail, Sheet, BodyShape, buildShape, paintwork as paint, interior, deepWheel, simpleWheel } from './car-body';
+import { Damage } from './damage';
 import { GARAGE, Design } from './garage';
 import type { ParkingSpot } from './streets';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -15,6 +18,7 @@ export const SIZE = 8; // the model is in metres; here one metre is 8
 export interface Vehicle {
   group: THREE.Group;
   move(x: number, z: number, snapshot: Snapshot, steps: number): void;
+  damage: Damage;
 }
 
 const glow = softSpot();
@@ -45,12 +49,12 @@ async function createMaterials(): Promise<Materials> {
     new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity });
   return {
     glass: new THREE.MeshPhysicalMaterial({ color: 0x05080b, roughness: 0.03, clearcoat: 1 }),
-    detail: new THREE.MeshPhysicalMaterial({ color: 0x0c0d0f, roughness: 0.4, clearcoat: 0.6 }),
+    detail: carbon(new THREE.MeshPhysicalMaterial({ color: 0x0c0d0f, roughness: 0.45, clearcoat: 0.9, clearcoatRoughness: 0.15 })),
     black: new THREE.MeshStandardMaterial({ color: 0x08080a, roughness: 0.6, side: THREE.DoubleSide }),
     metal: new THREE.MeshStandardMaterial({ color: 0x9a9da3, roughness: 0.3, metalness: 1, side: THREE.DoubleSide }),
     rim: plain(0xb9bcc2, 0.22, 1),
-    tyre: new THREE.MeshStandardMaterial({ color: 0x121213, roughness: 0.75, normalMap: flank }),
-    tread: new THREE.MeshStandardMaterial({ color: 0x0e0e0f, roughness: 0.85, normalMap: tread }),
+    tyre: rubber(new THREE.MeshStandardMaterial({ color: 0x1d1d1e, roughness: 0.8, normalMap: flank })),
+    tread: new THREE.MeshStandardMaterial({ color: 0x181819, roughness: 0.88, normalMap: tread }),
     headlight: lamp(0xf4f8ff, 3),
     brakeLight: lamp(0xff1505, 2.5),
     indicatorLight: plain(0x8a3a05, 0.3),
@@ -104,9 +108,36 @@ function carBody(models: Models, detail: Detail, design: Design): CarBody {
   if (!disassembledModels.has(model)) disassembledModels.set(model, disassemble(model));
   const base = disassembledModels.get(model)!;
   const resolve = design.shape ? build(design, design.shape, base, detail) : {
-    ...base, scale: 1, coat: (color: number) => new THREE.MeshPhysicalMaterial({ color: color, metalness: 0.6, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.26 }) };
+    ...base, scale: 1, coat: (color: number) => carFinish(new THREE.MeshPhysicalMaterial({ color: color, metalness: 0.6, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.18 })) };
   doneOnes.set(key, resolve);
   return resolve;
+}
+
+/** Letters and numbers of an invented plate, always the same for each model. */
+function licencePlate(name: string): THREE.Texture {
+  const screen = document.createElement('canvas'), c = screen.getContext('2d')!;
+  [screen.width, screen.height] = [512, 160];
+  const n = [...name].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 99991, 7);
+  const letter = (k: number) => String.fromCharCode(65 + (Math.floor(n / k) % 26));
+  c.fillStyle = '#d9dad6';
+  c.fillRect(0, 0, 512, 160);
+  c.fillStyle = '#1c3f8f';
+  c.fillRect(0, 0, 512, 34);
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillStyle = '#e8eaf0';
+  c.font = 'bold 26px sans-serif';
+  c.fillText('HORIZON', 256, 18);
+  c.fillStyle = '#15161a';
+  c.font = 'bold 112px sans-serif';
+  c.fillText(`${letter(1)}${letter(26)}${letter(71)} ${1000 + (n % 9000)}`, 256, 101, 470);
+  c.lineWidth = 8;
+  c.strokeStyle = '#33353a';
+  c.strokeRect(4, 4, 504, 152);
+  const texture = new THREE.CanvasTexture(screen);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  return texture;
 }
 
 const sheets = new Map<string, THREE.Texture>();
@@ -117,6 +148,7 @@ function sheetFor(design: Design): THREE.Texture {
     const texture = new THREE.CanvasTexture(sheet.screen);
     texture.flipY = false;
     texture.anisotropy = 8;
+    texture.userData = { plates: sheet.plates, plate: licencePlate(design.name) };
     sheets.set(design.name, texture);
   }
   return sheets.get(design.name)!;
@@ -159,13 +191,19 @@ export function createCar(models: Models, color: number, detailed: boolean, desi
   const group = new THREE.Group();
   const body = new THREE.Group();
   const { body: parts, wheels: wheelParts, scale, coat } = carBody(models, detailed ? 'high' : 'medium', design);
-  const skin = coat(color, true);
-  const paintwork = new THREE.MeshPhysicalMaterial({ color: color, metalness: 0.5, roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.26 });
+  const damage = new Damage(design.shape?.length ?? 4.5, design.shape?.width ?? 1.95);
+  const skin = damage.bend(coat(color, true));
+  const paintwork = damage.bend(carFinish(new THREE.MeshPhysicalMaterial({ color: color, metalness: 0.5, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.18 })));
   const rim = new THREE.MeshStandardMaterial({ color: design.rim, roughness: 0.25, metalness: 0.95 });
+  const bent = new Map<string, THREE.Material>(); // the other materials belong to every car: this one gets its own
+  const bend = (name: string) => {
+    if (!bent.has(name)) bent.set(name, damage.bend(models.materials[name], name === 'headlight' || name === 'brakeLight'));
+    return bent.get(name)!;
+  };
   const assemble = (list: Part[], where: THREE.Object3D) => {
     for (const { shape, material } of list) {
       const mesh = new THREE.Mesh(shape, material === 'skin' ? skin : material === 'paintwork' ? (design.shape ? paintwork : skin)
-        : material === 'rim' ? rim : models.materials[material]);
+        : material === 'rim' ? rim : where === body ? bend(material) : models.materials[material]);
       mesh.receiveShadow = true;
       mesh.castShadow = detailed || ['skin', 'paintwork', 'tyre'].includes(material); // bot: only what makes a difference
       where.add(mesh);
@@ -188,12 +226,14 @@ export function createCar(models: Models, color: number, detailed: boolean, desi
   });
 
   // ground shadow, headlight beam and tail light glow
+  const ground = new THREE.Group();
+  group.add(ground);
   const onGround = (color: number, x: number, l: number, f: number, opacity: number, additive: boolean) => {
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(l, f).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
       map: glow, color: color, transparent: true, opacity, depthWrite: false,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending }));
     plane.position.set(x, 0.45, 0);
-    group.add(plane);
+    ground.add(plane);
   };
   onGround(0x000000, 0, 56, 32, 0.85, false);
   onGround(0xff2a18, -28, 40, 30, 0.16, true);
@@ -212,10 +252,12 @@ export function createCar(models: Models, color: number, detailed: boolean, desi
 
   let previous = 0, steering = 0, speedBefore = 0, pitch = 0;
   return {
-    group,
+    group, damage,
     move(x, z, snapshot, steps) {
-      group.position.set(x, 0, z);
-      group.rotation.y = -snapshot.angle;
+      group.position.set(x, heightAt(z), z);
+      // the ground only climbs from north to south: tilting along that line is right for any direction
+      group.rotation.set(-slopeAt(z, Math.PI / 2), -snapshot.angle, 0);
+      ground.position.y = Math.max(0, SEA_LEVEL + 0.2 - heightAt(z)); // in the sea, the light falls on the water
       const smooth = 1 - Math.pow(0.82, steps);
       const curve = Math.atan2(Math.sin(snapshot.angle - previous), Math.cos(snapshot.angle - previous)) / Math.max(steps, 0.2);
       previous = snapshot.angle;

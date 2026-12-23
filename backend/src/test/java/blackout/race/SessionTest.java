@@ -43,6 +43,18 @@ class SessionTest {
     }
 
     @Test
+    void ordersThatMakeNoSenseAreIgnored() {
+        driveToTheFirstRace();
+        for (String order : new String[] {"race abc", "race ", "race -1", "race 99", "", "jump"}) session.order(order);
+        assertEquals(-1, session.step(STILL).race());
+        session.order("race 0"); // and the game goes on
+        assertEquals(0, session.step(STILL).race());
+        session.order("race 99999999999");
+        assertEquals(0, session.step(STILL).race());
+        session.close();
+    }
+
+    @Test
     void theTrafficLeavesTheRouteOfTheRaceButNotTheCity() {
         Session busy = new Session(event -> true, null, new Traffic(Traffic.VEHICLES, 4));
         Session.State state = busy.step(STILL);

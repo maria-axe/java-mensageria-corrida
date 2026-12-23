@@ -12,18 +12,21 @@ import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * The race side: publishes the requests and listens to the replies. The cars just
  * leave the request in an in-memory queue, and one thread talks to RabbitMQ.
  */
 public class RabbitPit implements Pit, AutoCloseable {
+    private static final Logger LOG = LoggerFactory.getLogger(RabbitPit.class);
     private final BlockingQueue<String> toSend = new ArrayBlockingQueue<>(100);
     private final Set<String> waiting = ConcurrentHashMap.newKeySet();
     private final Set<String> doneOnes = ConcurrentHashMap.newKeySet();
     private final Thread sending = new Thread(this::send, "pit-sender");
-    private Connection connection; // created only by the sending thread
-    private Channel channel;
+    private volatile Connection connection; // created by the sending thread, closed by another
+    private Channel channel;                // only for the sending thread
 
     private final Backstage backstage;
 
@@ -77,7 +80,7 @@ public class RabbitPit implements Pit, AutoCloseable {
             } catch (InterruptedException e) {
                 return;
             } catch (Exception e) {
-                System.err.println("pit: request not sent (" + e + ")");
+                LOG.warn("Request not sent to RabbitMQ: {}", e.toString());
                 backstage.log("RabbitMQ", "Pit stop", "Request not sent",
                         "RabbitMQ is down.");
             }
@@ -90,6 +93,16 @@ public class RabbitPit implements Pit, AutoCloseable {
         factory.setHost(Queues.SERVER);
         factory.setConnectionTimeout(2000);
         Connection created = factory.newConnection();
+        try {
+            openChannels(created);
+        } catch (Exception e) {
+            created.abort(); // otherwise each new attempt would leave one more connection open
+            throw e;
+        }
+        connection = created;
+    }
+
+    private void openChannels(Connection created) throws IOException {
         channel = created.createChannel(); // sending channel, used only by this thread
         Queues.declare(channel);
         Channel replies = created.createChannel(); // separate reading channel
@@ -112,7 +125,6 @@ public class RabbitPit implements Pit, AutoCloseable {
                 default -> { }
             }
         }, tag -> { });
-        connection = created;
     }
 
     @Override
@@ -121,7 +133,7 @@ public class RabbitPit implements Pit, AutoCloseable {
         try {
             if (connection != null) connection.close();
         } catch (IOException e) {
-            System.err.println("pit: " + e.getMessage());
+            LOG.warn("RabbitMQ did not close well: {}", e.toString());
         }
     }
 }

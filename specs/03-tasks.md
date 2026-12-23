@@ -40,4 +40,17 @@ history.
   the route in a race, and see that a shortcut does not count.
 - [x] Expressway with ramps, traffic and a third race (C14). Check: tests, and drive up a ramp
   and complete a lap.
+- [x] Expressway raised on pillars, with Tokyo style towers and signs (C14). Check: drive up
+  the ramp, complete a lap at 60 frames per second and look at the pictures.
+- [x] Engines and effects from real recordings (C11). Check: record a drive and compare its
+  frequencies and peaks with the original recordings.
+- [x] Realistic surfaces for roads, buildings, hills, statue and cars (C6). Check: look at
+  pictures up close, and measure 60 frames per second in the High and Light levels.
+- [x] Beach open to cars (C15). Check: tests, and drive from the avenue to the water and back.
+- [x] Visible damage and tall waves with sound (C16, C17). Check: tests, crash into a car, stop in
+  the pit, and stand by the water.
+- [x] Water with real ripples and foam, that climbs the sand, and music that yields to the sea (C17).
+  Check: look at pictures of the same wave before and after, and measure both volumes on the way to the water.
+- [x] Back end tidied up: shared pieces made by Spring, errors logged, bad orders ignored. Check: tests, and
+  send nonsense to the WebSocket.
 - [x] Night city streets instead of the track, and car selection (C1, C7, C8).

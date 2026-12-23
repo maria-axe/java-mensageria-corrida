@@ -131,6 +131,7 @@
     <circle class="base" r="900" />
     <g clip-path="url(#round)">
       <g [attr.transform]="mapSpin()">
+        <rect class="sand" x="-560" y="2440" width="5240" height="260" />
         <path class="street" [attr.d]="streets()" />
         @for (r of races(); track r.name; let i = $index) {
           @if (race() < 0 || race() === i) {
@@ -195,8 +196,9 @@
   <div class="finish city-map">
     <section class="corners">
       <h1 class="brand">map</h1>
-      <svg viewBox="-1000 -4020 6120 6570" aria-label="City map">
-        <rect class="sea" x="-1000" y="2350" width="6120" height="300" />
+      <svg viewBox="-1000 -4020 6120 6950" aria-label="City map">
+        <rect class="sea" x="-1000" y="2700" width="6120" height="230" />
+        <rect class="sand" x="-560" y="2440" width="5240" height="260" />
         <path class="street" [attr.d]="streets()" />
         @for (r of races(); track r.name) { <polygon class="road" [class.wide]="r.wide" [attr.points]="r.points" /> }
         @if (path()) { <polyline class="way" [attr.points]="path()" /> }

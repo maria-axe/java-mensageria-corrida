@@ -1,12 +1,12 @@
 package blackout.web;
 
 import blackout.backstage.Backstage;
-import blackout.pits.RabbitPit;
 import blackout.events.Event;
-import blackout.race.Controls;
-import blackout.race.Session;
 import blackout.messaging.SendQueue;
-import blackout.messaging.KafkaPublisher;
+import blackout.race.Controls;
+import blackout.race.Pit;
+import blackout.race.Session;
+import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.util.Map;
@@ -14,11 +14,14 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -27,6 +30,8 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Component
 public class RaceSocket extends TextWebSocketHandler {
+    private static final Logger LOG = LoggerFactory.getLogger(RaceSocket.class);
+    private static final int STEP_MS = 16;
 
     private static final class Driver {
         final Session session;
@@ -41,19 +46,22 @@ public class RaceSocket extends TextWebSocketHandler {
     private final Map<WebSocketSession, Driver> drivers = new ConcurrentHashMap<>();
     private final ScheduledExecutorService clock = Executors.newSingleThreadScheduledExecutor();
     private final JsonMapper json;
-    // a single producer for every race, behind an in-memory queue
+    // the same ones for every race
     private final Backstage backstage;
-    private final RabbitPit pit;
-    private final KafkaPublisher kafka;
+    private final Pit pit;
     private final SendQueue queue;
 
-    public RaceSocket(JsonMapper json, Backstage backstage) {
+    public RaceSocket(JsonMapper json, Backstage backstage, Pit pit, SendQueue queue) {
         this.json = json;
         this.backstage = backstage;
-        this.pit = new RabbitPit(backstage);
-        this.kafka = new KafkaPublisher(backstage);
-        this.queue = new SendQueue(1000, 1, kafka);
-        clock.scheduleAtFixedRate(this::step, 0, 16, TimeUnit.MILLISECONDS);
+        this.pit = pit;
+        this.queue = queue;
+    }
+
+    /** Only after the constructor: another thread must not see an object that is half built. */
+    @PostConstruct
+    void startClock() {
+        clock.scheduleAtFixedRate(this::step, 0, STEP_MS, TimeUnit.MILLISECONDS);
     }
 
     private boolean sendTelemetry(Event event) {
@@ -63,14 +71,6 @@ public class RaceSocket extends TextWebSocketHandler {
                     "The notice enters the in-memory queue, and the race goes on without waiting.");
         }
         return queue.publish(event);
-    }
-
-    public KafkaPublisher kafka() {
-        return kafka;
-    }
-
-    public SendQueue queue() {
-        return queue;
     }
 
     @Override
@@ -83,8 +83,15 @@ public class RaceSocket extends TextWebSocketHandler {
         Driver driver = drivers.get(session);
         if (driver == null) return;
         String text = message.getPayload();
-        if (text.startsWith("{")) driver.controls = json.readValue(text, Controls.class);
-        else driver.session.order(text);
+        if (!text.startsWith("{")) {
+            driver.session.order(text);
+            return;
+        }
+        try {
+            driver.controls = json.readValue(text, Controls.class);
+        } catch (JacksonException e) {
+            LOG.warn("Controls ignored, not valid: {}", e.getOriginalMessage());
+        }
     }
 
     @Override
@@ -102,18 +109,30 @@ public class RaceSocket extends TextWebSocketHandler {
             try {
                 Session.State state = driver.session.step(driver.controls);
                 if (state != null) session.sendMessage(new TextMessage(json.writeValueAsString(state)));
-            } catch (IOException | RuntimeException e) {
-                removeCar(session); // an error here must not stop the clock
+            } catch (IOException e) {
+                LOG.debug("The browser left", e);
+                end(session);
+            } catch (RuntimeException e) {
+                // an error here must not stop the clock, nor the other players
+                LOG.error("Game ended by an error", e);
+                end(session);
             }
         });
     }
 
+    /** Closes the connection too, so the browser shows the notice instead of a frozen picture. */
+    private void end(WebSocketSession session) {
+        removeCar(session);
+        try {
+            session.close(CloseStatus.SERVER_ERROR);
+        } catch (IOException e) {
+            LOG.debug("The connection was already gone", e);
+        }
+    }
+
     @PreDestroy
-    void disconnect() {
+    void stopClock() {
         clock.shutdownNow();
-        queue.close();
-        kafka.close();
-        pit.close();
         drivers.values().forEach(p -> p.session.close());
     }
 }

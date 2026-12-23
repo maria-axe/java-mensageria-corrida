@@ -29,7 +29,7 @@ class CityTest {
     @Test
     void aRampLeadsToTheExpressway() {
         Car car = new Car(City.RIO, 1680, -1400, -Math.PI / 2);
-        for (int i = 0; i < 160; i++) car.refresh(new Controls(true, false, false, false));
+        for (int i = 0; i < 180; i++) car.refresh(new Controls(true, false, false, false));
         assertTrue(Track.EXPRESSWAY.onAsphalt(car.x(), car.y()));
         assertNotNull(City.RIO.wall(1000, -2000)); // but there is no other way through the buildings
     }
@@ -49,5 +49,33 @@ class CityTest {
                 assertTrue(wall == null || Math.hypot(wall.x() - car.x(), wall.y() - car.y()) < 0.01);
             }
         }
+    }
+
+    @Test
+    void theBeachIsOnlyReachedByItsEntrances() {
+        double entrance = City.BEACH.entrances().get(1), closed = entrance + 300;
+        assertTrue(driveSouth(entrance) >= City.BEACH.y2() - 1, "goes down to the water, and stops there");
+        assertTrue(driveSouth(closed) < City.BEACH.y1(), "the promenade is for people");
+        assertFalse(City.RIO.onAsphalt(entrance, 2550), "sand is slower than asphalt");
+    }
+
+    @Test
+    void aCarCanAlwaysLeaveTheBeach() {
+        // skimming the water, with the nose towards the sea: steering to the sand is enough
+        Car wet = new Car(City.RIO, 1900, City.BEACH.y2(), 0.6);
+        for (int i = 0; i < 120; i++) wet.refresh(new Controls(true, false, true, false));
+        assertTrue(wet.y() < City.BEACH.y2() - 60, "still in the water: " + wet.y());
+
+        Car leaving = new Car(City.RIO, City.BEACH.entrances().get(2), 2560, -Math.PI / 2);
+        for (int i = 0; i < 300 && leaving.y() > 2300; i++) leaving.refresh(new Controls(true, false, false, false));
+        assertTrue(City.RIO.onAsphalt(leaving.x(), leaving.y()));
+    }
+
+    /** From the avenue towards the sea, for ten seconds. Returns how far it got. */
+    private static double driveSouth(double x) {
+        Car car = new Car(City.RIO, x, 2200, Math.PI / 2);
+        for (int i = 0; i < 600; i++) car.refresh(new Controls(true, false, false, false));
+        assertTrue(car.y() <= City.BEACH.y2() + 0.5);
+        return car.y();
     }
 }

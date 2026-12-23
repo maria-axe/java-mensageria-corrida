@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Measures } from './scene';
 import { texture } from './shapes';
+import { heightAt } from './elevation';
 
 // The race points: a ring on the street, a beam of light and a flag that can be seen from afar.
 
@@ -41,12 +42,12 @@ export function createMarkers(scene: THREE.Scene, m: Measures): Markers {
   for (const race of m.races) {
     const x = race.line[0].x - m.width / 2, z = race.line[0].y - m.height / 2;
     const finish = new THREE.Mesh(new THREE.PlaneGeometry(24, race.width).rotateX(-Math.PI / 2), line);
-    finish.position.set(x, 0.16, z);
+    finish.position.set(x, heightAt(z) + 0.16, z);
     finish.receiveShadow = true;
     scene.add(finish);
 
     const point = new THREE.Group();
-    point.position.set(x, 0, z);
+    point.position.set(x, heightAt(z), z);
     const circle = new THREE.Mesh(new THREE.RingGeometry(RADIUS - 7, RADIUS, 64).rotateX(-Math.PI / 2), ring);
     circle.position.y = 0.5;
     const low = new THREE.Mesh(new THREE.CylinderGeometry(RADIUS, RADIUS, 40, 48, 1, true).translate(0, 20, 0), wall);

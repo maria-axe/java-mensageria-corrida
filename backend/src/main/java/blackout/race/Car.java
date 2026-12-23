@@ -27,6 +27,9 @@ public class Car {
     private boolean drifting, nitroOn;
     private double nitro = 0.5;
     private double impact;    // strength of the last hit, fading away
+    private int hits;         // how many were hard enough to leave a mark
+    private double hitAngle, hitForce; // the last one: which side of the car, and how hard
+    private int calm;         // steps since then
     private double progress;   // last valid position on the centre line
     private double travelledDistance; // how far it has gone since the start
     private double away;   // how far it has driven since it left the route
@@ -67,6 +70,9 @@ public class Car {
     public double nitro() { return nitro; }
     public boolean nitroOn() { return nitroOn; }
     public double impact() { return impact; }
+    public int hits() { return hits; }
+    public double hitAngle() { return hitAngle; }
+    public double hitForce() { return hitForce; }
 
     /** Angle between where the car points and where it is going. */
     public double slip() {
@@ -114,7 +120,7 @@ public class Car {
         if (Math.hypot(x - otherX, y - otherY) > 2 * RADIUS + halfLength) return null;
         double reach = halfLength - RADIUS;
         int gaps = (int) Math.ceil(reach / RADIUS);
-        double smallest = 2 * RADIUS, nx = 0, ny = 0;
+        double smallest = 2 * RADIUS, nx = 0, ny = 0, end = 0;
         for (int mine = -1; mine <= 1; mine += 2) {
             for (int k = 0; k <= gaps; k++) {
                 double along = reach * (2.0 * k / gaps - 1);
@@ -125,6 +131,7 @@ public class Car {
                     smallest = distance;
                     nx = dx / distance;
                     ny = dy / distance;
+                    end = mine; // which of my two circles was touched
                 }
             }
         }
@@ -139,6 +146,8 @@ public class Car {
             vx -= nx * closing * 0.6;
             vy -= ny * closing * 0.6;
             impact = Math.max(impact, Math.min(1, -closing / 5));
+            // the place that was touched, seen from the middle of the car
+            feel(end * Math.cos(angle) - nx, end * Math.sin(angle) - ny, -closing / 6);
         }
         return new Hit(nx, ny, 2 * RADIUS - smallest, closing);
     }
@@ -173,10 +182,20 @@ public class Car {
         x += vx;
         y += vy;
         impact *= 0.9;
+        calm++;
         holdAtBarrier();
         if (track == null) return;
         wear = Math.min(1, wear + Math.hypot(vx, vy) / (track.length() * 2.6)); // worn out after 2.6 laps
         countLap();
+    }
+
+    // one crash touches for several steps: it counts once
+    private void feel(double nx, double ny, double force) {
+        if (force < 0.18 || calm < 20) return;
+        calm = 0;
+        hits++;
+        hitForce = Math.min(1, force);
+        hitAngle = Math.IEEEremainder(Math.atan2(ny, nx) - angle, 2 * Math.PI);
     }
 
     /** Engine, nitro, brakes and friction. Returns the new forward speed. */
@@ -221,6 +240,7 @@ public class Car {
         vx *= 0.985;             // scraping also slows the car
         vy *= 0.985;
         impact = Math.max(impact, Math.min(1, closing / 4));
+        feel(nx, ny, closing / 7);
         // the nose slides towards the track, so the car does not get stuck
         double outward = Math.cos(angle) * nx + Math.sin(angle) * ny;
         double flank = Math.cos(angle) * ny - Math.sin(angle) * nx;

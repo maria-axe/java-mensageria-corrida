@@ -124,4 +124,21 @@ class CarTest {
         }
         assertEquals(1, car.laps());
     }
+
+    @Test
+    void aCrashTellsWhichSideOfTheCarWasHit() {
+        Car front = new Car(Track.SHORE, 0, 0), side = new Car(Track.SHORE, 0, 0);
+        for (int i = 0; i < 100; i++) front.refresh(ACCELERATE);
+        assertEquals(0, front.hits());
+        front.collide(front.x() + 30, front.y(), 0, 0);
+        assertEquals(1, front.hits());
+        assertEquals(0, front.hitAngle(), 0.3);
+        front.collide(front.x() + 25, front.y(), 0, 0);
+        assertEquals(1, front.hits(), "the same crash does not count twice");
+
+        for (int i = 0; i < 30; i++) side.refresh(new Controls(false, false, false, false));
+        side.collide(side.x(), side.y() + 15, -Math.PI / 2, 6); // someone coming from the right
+        assertEquals(1, side.hits());
+        assertEquals(Math.PI / 2, side.hitAngle(), 0.8);
+    }
 }

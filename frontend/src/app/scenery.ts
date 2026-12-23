@@ -8,6 +8,9 @@ import { Piece, distance, photo, material, repeatPieces, seededRandom, texture }
 import { Lamppost, groundLight } from './lights';
 import { CURB, Streets, ParkingSpot } from './streets';
 import { Way, createExpressway } from './expressway';
+import { DECK, SAND, SEA_LEVEL, heightAt } from './elevation';
+import { createWaves } from './waves';
+import { beachSand, usedRoad, weathered, wildHill } from './surfaces';
 
 // A night inspired by Rio de Janeiro, with photographic textures (credits in public/CREDITS.md).
 
@@ -26,22 +29,23 @@ export function createScenery(scene: THREE.Scene, m: Measures): Scenery {
   const way: Way = { points: line(wide), half: wide.width / 2 };
   const beach = Math.max(...routes.flat().map((p) => p.y)) + half; // the lower edge of the shore avenue
 
-  ground(scene, sidewalk(62, 38.75), 16000, 10000, 0, beach - 4870, -1.2);
+  ground(scene, sidewalk(300, 188), 16000, 10000, 0, beach - 4870, -1.2);
   promenade(scene, beach + 70);
-  ground(scene, photo('sand', 0xfff0d0, 90, 1.5, 1), 16000, 260, 0, beach + 260, -2); // sand
-  const waves = sea(scene, beach);
+  const mouths = m.beach.entrances.map((x) => x - m.width / 2);
+  sandAndEntrances(scene, beach, mouths, m.beach.entranceWidth / 2);
+  const waves = createWaves(scene);
 
   for (const points of routes) asphalt(scene, points, half);
-  asphalt(scene, way.points, way.half);
+  asphalt(scene, way.points, way.half, DECK);
   const streets = new Streets(routes, half, beach, m);
   streets.build(scene);
-  curbStones(scene, routes, half, beach, streets);
-  const lampposts = [...createLampposts(scene, routes, half, beach, streets),
+  curbStones(scene, routes, half, beach, streets, mouths);
+  const lampposts = [...createLampposts(scene, routes, half, beach, streets, mouths),
     ...createExpressway(scene, way, m.ramps.map((r) => r.x1 - m.width / 2), m.streetWidth)];
   createCity(scene, routes, half, beach, streets, way);
-  palmTrees(scene, beach);
+  palmTrees(scene, beach, mouths);
   trees(scene, routes, half, beach, streets);
-  hills(scene, beach);
+  hills(scene, beach, [m.beach.x1 - m.width / 2 - 165, m.beach.x2 - m.width / 2 + 165]);
   boats(scene, beach);
   return { lampposts, parkingSpots: streets.parkingSpots, patrols: streets.patrols, lights: streets.lights,
     animate: waves };
@@ -57,45 +61,73 @@ function ground(scene: THREE.Scene, mat: THREE.Material, width: number, depth: n
   if (mat instanceof THREE.MeshStandardMaterial) groundLight.apply(plane);
 }
 
-/** Water that reflects the sky, with moving ripples. */
-function sea(scene: THREE.Scene, beach: number): (timeMs: number) => void {
-  const ripples = texture(256, 256, (c) => {
-    const picture = c.createImageData(256, 256);
-    for (let y = 0; y < 256; y++) {
-      for (let x = 0; x < 256; x++) {
-        const u = (x / 256) * Math.PI * 2, v = (y / 256) * Math.PI * 2;
-        const i = (y * 256 + x) * 4;
-        picture.data[i] = 128 + 26 * Math.sin(3 * u + 2 * v + Math.sin(2 * v)) + 20 * Math.sin(7 * v - 5 * u) + 14 * Math.sin(13 * u + 11 * v);
-        picture.data[i + 1] = 128 + 26 * Math.cos(2 * u - 4 * v + Math.sin(3 * u)) + 20 * Math.sin(6 * u + 9 * v) + 14 * Math.cos(12 * u - 15 * v);
-        picture.data[i + 2] = 255;
-        picture.data[i + 3] = 255;
-      }
+/** The sand, going down to the water, with a low wall along the promenade and open ways for the cars. */
+function sandAndEntrances(scene: THREE.Scene, beach: number, mouths: number[], half: number): void {
+  const depth = 330, middle = SAND - 8 + depth / 2;
+  const shape = new THREE.PlaneGeometry(16000, depth, 60, 44).rotateX(-Math.PI / 2).translate(0, 0, middle);
+  const p = shape.attributes['position'];
+  for (let i = 0; i < p.count; i++) p.setY(i, heightAt(p.getZ(i)) - 0.4);
+  shape.computeVertexNormals();
+  const mat = beachSand(photo('sand', 0xd8c7a2, 150, 3, 1.6));
+  mat.envMapIntensity = 0.3;
+  const sand = new THREE.Mesh(shape, mat);
+  sand.receiveShadow = true;
+  scene.add(sand);
+  groundLight.apply(sand);
+
+  const concrete = (color: number) => weathered(new THREE.MeshStandardMaterial({ color, roughness: 0.9, envMapIntensity: 0.4 }), 'concrete', { size: 60, stains: 1 });
+  const wall: Piece[] = [], posts: Piece[] = [], paint: Piece[] = [];
+  const edges = [-8000, ...mouths.flatMap((x) => [x - half, x + half]), 8000];
+  for (let i = 0; i < edges.length; i += 2) {
+    const length = edges[i + 1] - edges[i];
+    wall.push({ x: (edges[i] + edges[i + 1]) / 2, y: 1.5, z: SAND - 2, scale: new THREE.Vector3(length, 7, 5) });
+  }
+  const sign = new THREE.MeshBasicMaterial({ map: texture(1024, 160, (c) => {
+    c.fillStyle = '#0d3f63';
+    c.fillRect(0, 0, 1024, 160);
+    c.strokeStyle = '#e9eef0';
+    c.lineWidth = 8;
+    c.strokeRect(10, 10, 1004, 140);
+    c.fillStyle = '#ffffff';
+    c.font = '700 92px "Encode Sans Expanded", sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText('↓  BEACH ACCESS  ↓', 512, 86, 940);
+  }) });
+  sign.color.setScalar(0.75);
+  for (const x of mouths) {
+    const way = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, SAND + 6 - beach).rotateX(-Math.PI / 2), concrete(0x8f8a80));
+    way.position.set(x, -0.2, (beach + SAND + 6) / 2);
+    way.receiveShadow = true;
+    scene.add(way);
+    groundLight.apply(way);
+    groundLight.paint(x, beach + 90, 150, 0xffd9a0, 0.8);
+    for (const side of [-1, 1]) {
+      wall.push({ x: x + side * (half + 2), y: 0.6, z: (beach + SAND) / 2 + 4, scale: new THREE.Vector3(4, 4, SAND - beach - 8) });
+      posts.push({ x: x + side * (half + 2), y: 27, z: beach + 56, scale: new THREE.Vector3(1, 1, 1) });
+      for (let k = 0; k < 4; k++) paint.push({ x: x + side * (half - 3), y: -0.1, z: beach + 18 + k * 30, scale: new THREE.Vector3(1.6, 1, 16) });
     }
-    c.putImageData(picture, 0, 0);
-  });
-  ripples.colorSpace = THREE.NoColorSpace;
-  ripples.wrapS = ripples.wrapT = THREE.RepeatWrapping;
-  ripples.repeat.set(70, 25);
-  ground(scene, new THREE.MeshStandardMaterial({
-    color: 0x041a26, roughness: 0.2, normalMap: ripples, envMapIntensity: 0.05,
-    normalScale: new THREE.Vector2(0.55, 0.55),
-  }), 16000, 6000, 0, beach + 3390, -1.8);
-  const foam = new THREE.MeshStandardMaterial({ color: 0x8fa3b0, roughness: 0.8 });
-  for (let i = 0; i < 3; i++) ground(scene, foam, 16000, 9 - i * 2, 0, beach + 398 + i * 42, -0.6);
-  return (timeMs) => ripples.offset.set(timeMs / 60000, timeMs / 25000);
+    const board = new THREE.Mesh(new THREE.BoxGeometry(half * 2 + 8, 18, 2), [0, 1, 2, 3].map(() => new THREE.MeshStandardMaterial({ color: 0x33373b })).concat([sign as never, sign as never]));
+    board.position.set(x, 48, beach + 56);
+    scene.add(board);
+  }
+  repeatPieces(scene, new THREE.BoxGeometry(1, 1, 1), concrete(0x9a958a), wall);
+  repeatPieces(scene, new THREE.CylinderGeometry(1.4, 1.7, 58, 10), new THREE.MeshStandardMaterial({ color: 0x4b5057, roughness: 0.5, metalness: 0.6 }), posts);
+  repeatPieces(scene, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xd69a1c, roughness: 0.7 }), paint);
 }
 
-/** Sidewalk with black and white waves. */
+/** Sidewalk with black and white waves, made of thousands of small stones. */
 function promenade(scene: THREE.Scene, z: number): void {
-  const waves = texture(128, 128, (c) => {
-    c.fillStyle = '#a9a69c';
-    c.fillRect(0, 0, 128, 128);
-    c.strokeStyle = '#2b2b2b';
-    c.lineWidth = 16;
-    for (let y = 16; y < 128; y += 42) {
-      c.beginPath();
-      for (let x = 0; x <= 128; x += 4) c.lineTo(x, y + Math.sin((x / 128) * Math.PI * 2) * 10);
-      c.stroke();
+  const waves = texture(512, 512, (c) => {
+    c.fillStyle = '#4a463f'; // the sand between the stones
+    c.fillRect(0, 0, 512, 512);
+    const stones = 64, size = 512 / stones;
+    for (let i = 0; i < stones; i++) for (let j = 0; j < stones; j++) {
+      const n = i * stones + j, x = (i + 0.5) / stones, y = (j + 0.5) / stones;
+      const dark = Math.sin((y * 3 + Math.sin(x * Math.PI * 2) * 0.24) * Math.PI * 2) > 0.25;
+      const tone = (dark ? 34 : 158) + seededRandom(n) * (dark ? 22 : 44);
+      c.fillStyle = `rgb(${tone},${tone - 3},${tone - 10})`;
+      c.fillRect(i * size + seededRandom(n + 0.3) * 1.6, j * size + seededRandom(n + 0.6) * 1.6, size - 1.6, size - 1.6);
     }
   });
   waves.wrapS = waves.wrapT = THREE.RepeatWrapping;
@@ -104,24 +136,17 @@ function promenade(scene: THREE.Scene, z: number): void {
   ground(scene, new THREE.MeshStandardMaterial({ map: waves, roughness: 0.9 }), 12000, 120, 0, z, -1.1);
 }
 
-/** Sidewalk of concrete slabs. */
-function sidewalk(repeatX = 1, repeatY = 1): THREE.MeshStandardMaterial {
-  const map = texture(256, 256, (c) => {
-    for (let x = 0; x < 256; x += 32) {
-      for (let y = 0; y < 256; y += 32) {
-        const tone = 118 + seededRandom(x * 3 + y) * 34;
-        c.fillStyle = `rgb(${tone},${tone - 3},${tone - 9})`;
-        c.fillRect(x, y, 31, 31);
-      }
-    }
-  });
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(repeatX, repeatY);
-  map.anisotropy = 8;
-  return new THREE.MeshStandardMaterial({ map, roughness: 0.75, envMapIntensity: 0.4 });
+/** Sidewalk of concrete blocks. */
+function sidewalk(repeatX: number, repeatY: number): THREE.MeshStandardMaterial {
+  const mat = photo('paving', 0xffffff, repeatX, repeatY, 1);
+  mat.color.setScalar(0.62);
+  mat.roughness = 0.78;
+  mat.envMapIntensity = 0.4;
+  return mat;
 }
 
-function asphalt(scene: THREE.Scene, points: THREE.Vector2[], half: number): void {
+/** "deck" is the height of an elevated road, which has concrete below instead of a sidewalk. */
+function asphalt(scene: THREE.Scene, points: THREE.Vector2[], half: number, deck = 0): void {
   const n = points.length;
   const ribbon = (inside: number, outside: number, height: number, mat: THREE.Material) => {
     const vertices: number[] = [];
@@ -147,20 +172,23 @@ function asphalt(scene: THREE.Scene, points: THREE.Vector2[], half: number): voi
     scene.add(mesh);
     groundLight.apply(mesh);
   };
-  const tarmac = photo('asphalt', 0xffffff, 2, 2, 1);
+  const tarmac = photo('asphalt', 0xffffff, 2, 2, 1.7);
   tarmac.color.setScalar(2.4); // the photo shows new asphalt; ours is already worn by the sun
-  tarmac.envMapIntensity = 0.35;
-  tarmac.roughness = 0.42; // smooth enough to reflect the lights
-  ribbon(-half - 60, half + 60, -0.7, sidewalk());
-  ribbon(-half, half, 0, tarmac);
+  tarmac.envMapIntensity = 0.3;
+  usedRoad(tarmac);
+  tarmac.roughness = 0.76; // rough, with only a soft shine under the lamps
+  if (deck) ribbon(-half - 4, half + 4, deck - 14, weathered(new THREE.MeshStandardMaterial({ color: 0x55585c, roughness: 0.95 }), 'concrete', { size: 120 }));
+  else ribbon(-half - 60, half + 60, -0.7, sidewalk(3, 3));
+  ribbon(-half, half, deck, tarmac);
 }
 
-function palmTrees(scene: THREE.Scene, beach: number): void {
+function palmTrees(scene: THREE.Scene, beach: number, mouths: number[]): void {
   const trunks: Piece[] = [];
   const sheets: Piece[] = [];
   for (let i = 0; i < 70; i++) {
     const x = -2800 + i * 82 + seededRandom(i) * 30;
-    const z = beach + (i % 2 ? 78 : 150) + seededRandom(i + 99) * 20;
+    const z = beach + (i % 2 ? 74 : 98) + seededRandom(i + 99) * 20;
+    if (mouths.some((m) => Math.abs(m - x) < 80)) continue;
     const height = 70 + seededRandom(i + 7) * 35;
     const bend = seededRandom(i + 21) * Math.PI * 2;
     trunks.push({ x, y: 0, z, spin: bend, scale: new THREE.Vector3(1, height, 1) });
@@ -171,7 +199,7 @@ function palmTrees(scene: THREE.Scene, beach: number): void {
         scale: new THREE.Vector3(size, f % 2 ? size * 0.6 : size * 1.3, size) });
     }
   }
-  repeatPieces(scene, trunk(), new THREE.MeshStandardMaterial({ color: 0xa08b72, roughness: 1 }), trunks);
+  repeatPieces(scene, trunk(), photo('palm', 0xffffff, 1, 5, 1), trunks);
   repeatPieces(scene, sheet(), palmLeaf(), sheets);
 }
 
@@ -283,47 +311,71 @@ function withoutDarkFace(mat: THREE.MeshStandardMaterial): THREE.Material {
   return mat;
 }
 
+/** Smooth random lumps in space, from 0 to 1. */
+function lumps(x: number, y: number, z: number): number {
+  const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), smooth = (t: number) => t * t * (3 - 2 * t);
+  const at = (a: number, b: number, c: number) => {
+    let h = Math.imul(a, 374761393) + Math.imul(b, 668265263) + Math.imul(c, 2147483647);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+  };
+  const u = smooth(x - i), v = smooth(y - j), w = smooth(z - k), mix = (a: number, b: number, t: number) => a + (b - a) * t;
+  const flat = (c: number) => mix(mix(at(i, j, c), at(i + 1, j, c), u), mix(at(i, j + 1, c), at(i + 1, j + 1, c), u), v);
+  return mix(flat(k), flat(k + 1), w);
+}
+
+/** Smooth shading also where the sphere closes on itself. */
+function mergedNormals(shape: THREE.BufferGeometry): void {
+  shape.computeVertexNormals();
+  const n = shape.attributes['normal'], columns = 221;
+  for (let j = 0; j * columns < n.count; j++) {
+    const a = j * columns, b = a + columns - 1, v = new THREE.Vector3().fromBufferAttribute(n, a).add(new THREE.Vector3().fromBufferAttribute(n, b)).normalize();
+    n.setXYZ(a, v.x, v.y, v.z);
+    n.setXYZ(b, v.x, v.y, v.z);
+  }
+}
+
 /** Rounded rock hills, like the ones around the bay. */
-function hills(scene: THREE.Scene, beach: number): void {
-  const hill = (x: number, z: number, radius: number, height: number, color: number) => {
-    const shape = new THREE.SphereGeometry(1, 160, 70, 0, Math.PI * 2, 0, Math.PI / 2);
+function hills(scene: THREE.Scene, beach: number, beachEnds: number[]): void {
+  const slope = wildHill(new THREE.MeshStandardMaterial({ roughness: 1, envMapIntensity: 0.25 }));
+  const hill = (x: number, z: number, radius: number, height: number) => {
+    const shape = new THREE.SphereGeometry(1, 220, 90, 0, Math.PI * 2, 0, Math.PI / 2);
     const p = shape.attributes['position'];
-    for (let i = 0; i < p.count; i++) { // ridges and grooves in the rock
+    for (let i = 0; i < p.count; i++) { // shoulders, gullies and boulders: smaller and smaller lumps
       const a = p.getX(i), b = p.getY(i), c = p.getZ(i);
-      let f = 1, force = 0.1, step = 3;
-      for (let k = 0; k < 6; k++) { // a large relief added to smaller and smaller ones
-        f += force * Math.sin(a * step + x + k * 1.7 + Math.sin(c * step * 0.7)) * Math.cos(c * step * 0.9 + b * step + k);
-        force *= 0.5;
-        step *= 1.95;
+      let f = 1, force = 0.3 * (1 - 0.7 * Math.max(0, b) ** 6), step = 1.7; // the top stays round, to hold a statue
+      for (let k = 0; k < 6; k++) {
+        f += force * (lumps(a * step + x, b * step * 0.6 + k * 9, c * step + z) - 0.5);
+        force *= 0.52;
+        step *= 2.1;
       }
       p.setXYZ(i, a * f, b * f, c * f);
     }
-    shape.computeVertexNormals();
-    const mesh = new THREE.Mesh(shape, photo('hill', color, 14, 6, 1.5));
+    mergedNormals(shape);
+    const mesh = new THREE.Mesh(shape, slope);
     mesh.scale.set(radius, height, radius * 0.8);
     mesh.position.set(x, -10, z);
     scene.add(mesh);
     return mesh;
   };
+  for (const x of beachEnds) hill(x, beach + 270, 150, 70); // rocks close the beach at both ends
   // in the sea: a low hill next to a tall peak
-  hill(2300, beach + 1500, 420, 330, 0x5f7a58);
-  hill(2950, beach + 1700, 330, 800, 0x8d867c);
-  hill(-3100, beach + 2100, 600, 420, 0x5f7a58);
+  hill(2300, beach + 1500, 420, 330);
+  hill(2950, beach + 1700, 330, 800);
+  hill(-3100, beach + 2100, 600, 420);
   // behind the city
-  const lights: number[] = [], colors: number[] = [];
+  const lights: number[] = [], colors: number[] = [], houses: Piece[] = [];
   const color = new THREE.Color();
   for (let i = 0; i < 9; i++) {
     const x = -3600 + i * 900, z = -6700 - seededRandom(i) * 300;
     const radius = 600 + seededRandom(i + 1) * 300, height = 700 + seededRandom(i + 2) * 700;
-    hill(x, z, radius, height, i % 3 ? 0x5a7050 : 0x857d73);
-    hillsideHouses(x, z, radius, height, i, 420);
+    hillsideHouses(hill(x, z, radius, height), i, 420);
   }
 
   // the statue's hill, in line with the main straight
   const topY = new THREE.Vector3(4300, 0, 330);
-  hill(topY.x, topY.z, 1000, 900, 0x4c6646);
-  const peak = hill(topY.x, topY.z, 430, 1180, 0x5d6b55);
-  hillsideHouses(topY.x, topY.z, 1000, 900, 77, 700);
+  hillsideHouses(hill(topY.x, topY.z, 1000, 900), 77, 700);
+  const peak = hill(topY.x, topY.z, 430, 1180);
   peak.updateMatrixWorld(true);
   const arrived = new THREE.Raycaster(new THREE.Vector3(topY.x, 5000, topY.z), new THREE.Vector3(0, -1, 0)).intersectObject(peak);
   const statue = createStatue(560);
@@ -341,19 +393,39 @@ function hills(scene: THREE.Scene, beach: number): void {
     colors.push(color.r, color.g, color.b);
   }
 
+  const walls = new THREE.MeshStandardMaterial({ roughness: 0.95, emissive: 0xffc890, emissiveIntensity: 0.16 });
+  walls.onBeforeCompile = (program) => { // the lit streets between the houses
+    program.fragmentShader = program.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= diffuseColor.rgb;');
+  };
+  repeatPieces(scene, new THREE.BoxGeometry(1, 1, 1), walls, houses);
+
   const shape = new THREE.BufferGeometry();
   shape.setAttribute('position', new THREE.Float32BufferAttribute(lights, 3));
   shape.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   scene.add(new THREE.Points(shape, new THREE.PointsMaterial({ size: 2.6, sizeAttenuation: false, vertexColors: true, fog: false })));
 
-  /** Points of light climbing the hillside. */
-  function hillsideHouses(x: number, z: number, radius: number, height: number, seed: number, howMany: number): void {
-    for (let k = 0; k < howMany; k++) {
-      const n = seed * 1000 + k;
-      const climb = Math.pow(seededRandom(n), 1.8) * 0.62, around = seededRandom(n + 0.4) * Math.PI * 2;
-      const r = Math.sqrt(1 - climb * climb) * 1.1;
-      lights.push(x + Math.cos(around) * r * radius, climb * height * 1.08, z + Math.sin(around) * r * radius * 0.8);
-      color.setHex([0xffb560, 0xffd9a0, 0xfff1d8, 0xcfe0ff][Math.floor(seededRandom(n + 0.7) * 4)]).multiplyScalar(0.5 + seededRandom(n + 0.2) * 1.3);
+  /** Houses climbing the hillside in groups. Each one stands on a real spot of the ground, and its lit window is on its wall. */
+  function hillsideHouses(ground: THREE.Mesh, seed: number, howMany: number): void {
+    ground.updateMatrixWorld(true);
+    const { position: p, normal } = ground.geometry.attributes, spot = new THREE.Vector3(), up = new THREE.Vector3();
+    const turn = new THREE.Matrix3().getNormalMatrix(ground.matrixWorld);
+    for (let k = 0, placed = 0; k < howMany * 40 && placed < howMany; k++) {
+      const n = seed * 1000 + k * 0.37;
+      const i = Math.floor(seededRandom(n) * p.count);
+      spot.fromBufferAttribute(p as THREE.BufferAttribute, i);
+      if (spot.y > 0.86 * (0.4 + 0.6 * seededRandom(n + 0.1))) continue; // most of them low
+      if (up.fromBufferAttribute(normal as THREE.BufferAttribute, i).applyMatrix3(turn).normalize().y < 0.5) continue; // nobody builds on a cliff
+      spot.applyMatrix4(ground.matrixWorld);
+      if (spot.y < 12 || lumps(spot.x / 170, spot.y / 170, spot.z / 170) < 0.4) continue;
+      placed++;
+      const out = Math.atan2(spot.z - ground.position.z, spot.x - ground.position.x), c = Math.cos(out), s = Math.sin(out);
+      const wide = 15 + seededRandom(n + 0.2) * 12, deep = 14, high = 28;
+      houses.push({ x: spot.x, y: spot.y, z: spot.z, spin: -out, scale: new THREE.Vector3(deep, high, wide),
+        color: [0x8a5a44, 0x9c6b50, 0xa99a86, 0x8d8f8c, 0x6f7f78, 0xb08a58][Math.floor(seededRandom(n + 0.3) * 6)] });
+      if (seededRandom(n + 0.5) > 0.7) continue; // nobody home
+      const front = deep / 2 + 1.2, aside = (seededRandom(n + 0.6) - 0.5) * wide * 0.6;
+      lights.push(spot.x + c * front - s * aside, spot.y + 8, spot.z + s * front + c * aside);
+      color.setHex([0xffb560, 0xffd9a0, 0xfff1d8, 0xcfe0ff][Math.floor(seededRandom(n + 0.7) * 4)]).multiplyScalar(0.4 + seededRandom(n + 0.8) * 0.8);
       colors.push(color.r, color.g, color.b);
     }
   }
@@ -364,15 +436,15 @@ function boats(scene: THREE.Scene, beach: number): void {
     const x = -1800 + i * 620;
     const z = beach + 650 + seededRandom(i) * 500;
     const hull = new THREE.Mesh(new THREE.BoxGeometry(60, 12, 20), material(0xffffff));
-    hull.position.set(x, 5, z);
+    hull.position.set(x, SEA_LEVEL + 4, z);
     const sail = new THREE.Mesh(new THREE.ConeGeometry(22, 70, 3), material(i % 2 ? 0xffffff : 0xff7a59));
-    sail.position.set(x, 48, z);
+    sail.position.set(x, SEA_LEVEL + 45, z);
     scene.add(hull, sail);
   }
 }
 
 /** Stone curb and bollards: the small posts that keep cars off the sidewalk. */
-function curbStones(scene: THREE.Scene, routes: THREE.Vector2[][], half: number, beach: number, streets: Streets): void {
+function curbStones(scene: THREE.Scene, routes: THREE.Vector2[][], half: number, beach: number, streets: Streets, mouths: number[]): void {
   const stones: Piece[] = [], bollards: Piece[] = [];
   for (const points of routes) points.forEach((p, i) => {
     const stretch = points[(i + 1) % points.length].clone().sub(p);
@@ -383,14 +455,15 @@ function curbStones(scene: THREE.Scene, routes: THREE.Vector2[][], half: number,
       for (const side of [-1, 1]) {
         const at = (d: number) => new THREE.Vector2(c.x - Math.sin(angle) * d * side, c.y + Math.cos(angle) * d * side);
         const a = at(half + 1.5), b = at(half + CURB);
+        if (b.y > beach && mouths.some((x) => Math.abs(x - b.x) < 68)) continue; // the way to the beach
         if (streets.onSideStreet(b.x, b.y, 2)) continue; // the mouth of a side street is open
         if (distance(a, routes) > half) stones.push({ x: a.x, y: 0.3, z: a.y, spin: -angle, scale: new THREE.Vector3(length / steps * 1.03, 1.2, 3) });
         if (distance(b, routes) > half + CURB - 2 && b.y < beach + 70) bollards.push({ x: b.x, y: 4, z: b.y });
       }
     }
   });
-  repeatPieces(scene, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x8e8c86, roughness: 0.85 }), stones);
-  repeatPieces(scene, new THREE.CapsuleGeometry(1.4, 8, 4, 10), new THREE.MeshStandardMaterial({ color: 0x9a978f, roughness: 0.8 }), bollards);
+  repeatPieces(scene, new THREE.BoxGeometry(1, 1, 1), weathered(new THREE.MeshStandardMaterial({ color: 0x8e8c86, roughness: 0.85 }), 'concrete'), stones);
+  repeatPieces(scene, new THREE.CapsuleGeometry(1.4, 8, 4, 10), weathered(new THREE.MeshStandardMaterial({ color: 0x9a978f, roughness: 0.8 }), 'concrete', { size: 30 }), bollards);
 }
 
 /** Trees on the sidewalk, between lampposts. */
@@ -414,6 +487,6 @@ function trees(scene: THREE.Scene, routes: THREE.Vector2[][], half: number, beac
       }
     }
   });
-  repeatPieces(scene, new THREE.CylinderGeometry(1.8, 2.6, 26, 7), new THREE.MeshStandardMaterial({ color: 0x4a3b2d, roughness: 1 }), trunks);
+  repeatPieces(scene, new THREE.CylinderGeometry(1.8, 2.6, 26, 7), photo('bark', 0xffffff, 1, 2, 1), trunks);
   repeatPieces(scene, treetop(), foliage(), treetops);
 }

@@ -10,11 +10,14 @@ import java.util.UUID;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.errors.WakeupException;
 import org.apache.kafka.common.serialization.StringDeserializer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /** A thread that reads the readers' receipts and logs them backstage. */
 @Component
 public class ReceiptListener {
+    private static final Logger LOG = LoggerFactory.getLogger(ReceiptListener.class);
     private final KafkaConsumer<String, String> consumer;
 
     public ReceiptListener(Backstage backstage) {
@@ -44,6 +47,8 @@ public class ReceiptListener {
             }
         } catch (WakeupException end) {
             // shutting the server down
+        } catch (RuntimeException e) {
+            LOG.error("Receipts are no longer shown backstage", e);
         }
     }
 

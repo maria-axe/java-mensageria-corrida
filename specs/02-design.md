@@ -81,6 +81,9 @@ The `Expressway` has 60 more vehicles, with simpler rules: no crossings, one dir
 each one only watches whoever is ahead on its lane. Each `Track` has its own width, so the
 same bots, lap counting and Referee work on the avenues and on the expressway.
 
+The server is flat: it only knows x and y. The height of the expressway exists only in the
+front end (`elevation.ts`), because it changes what one sees and not who wins.
+
 The race bots have one thread each; all the vehicles share the clock thread. A thread per
 vehicle would cost more than the work it does, and one owner needs no locks. The server
 sends only the vehicles near the player, and the color of the traffic lights.

@@ -10,7 +10,7 @@ const pictures = new THREE.TextureLoader();
 const originals = new Map<string, { copies: THREE.Texture[]; texture: THREE.Texture }>();
 
 /** Each picture is opened and sent to the graphics card only once; copies only change the repetition. */
-function picture(file: string): THREE.Texture {
+export function picture(file: string): THREE.Texture {
   let original = originals.get(file);
   if (!original) {
     const copies: THREE.Texture[] = [];

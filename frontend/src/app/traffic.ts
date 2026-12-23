@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { heightAt } from './elevation';
 import { Models, SIZE, simpleCar } from './car';
+import { Damage, bendEach } from './damage';
 import { softSpot } from './effects';
 import { BUS_COLORS, Decal, EVERYDAY, bus, policeDecals, policeGear, taxiDecals } from './fleet';
 import { Design, GARAGE } from './garage';
@@ -22,8 +24,16 @@ const PAINTS = [0xb9bcc2, 0x15171b, 0xe4e5e7, 0x5a5f68, 0x8c1a1a, 0x1d3a6b, 0x9b
 class Model {
   private readonly meshes: THREE.InstancedMesh[] = [];
   private count = 0;
+  private readonly where = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
+  private readonly depth = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
 
   constructor(private readonly scene: THREE.Scene) {}
+
+  /** The same as "add", but this part can be dented. */
+  body(shape: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], painted = false, lamp = false): this {
+    const own = shape.clone().setAttribute('dentWhere', this.where).setAttribute('dentDepth', this.depth);
+    return this.add(own, Array.isArray(material) ? material.map((m) => bendEach(m)) : bendEach(material, lamp), painted);
+  }
 
   add(shape: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], painted = false): this {
     const mesh = new THREE.InstancedMesh(shape, material, MOST);
@@ -44,8 +54,11 @@ class Model {
 
   begin(): void { this.count = 0; }
 
-  put(where: THREE.Matrix4, color: THREE.Color): void {
+  put(where: THREE.Matrix4, color: THREE.Color, damage?: Damage): void {
     if (this.count >= MOST) return;
+    const at = damage?.where[0], push = damage?.push[0];
+    this.where.setXYZW(this.count, at?.x ?? 0, at?.y ?? 0, at?.z ?? 0, at?.w ?? 1);
+    this.depth.setXYZW(this.count, push?.x ?? 0, push?.y ?? 0, push?.z ?? 0, push?.w ?? 0);
     for (const mesh of this.meshes) {
       mesh.setMatrixAt(this.count, where);
       if (mesh.instanceColor) mesh.setColorAt(this.count, color);
@@ -54,6 +67,7 @@ class Model {
   }
 
   end(): void {
+    this.where.needsUpdate = this.depth.needsUpdate = true;
     for (const mesh of this.meshes) {
       mesh.count = this.count;
       mesh.instanceMatrix.needsUpdate = true;
@@ -82,6 +96,7 @@ export class Traffic {
   private readonly color = new THREE.Color();
   private readonly offset = new THREE.Matrix4();
   private readonly size = new THREE.Vector3();
+  private readonly damages = new Map<number, Damage>();
 
   constructor(private readonly scene: THREE.Scene, private readonly parts: Models, private readonly patrols: ParkingSpot[]) {
     const make = () => { const m = new Model(scene); this.models.push(m); return m; };
@@ -89,8 +104,8 @@ export class Traffic {
       const model = make(), { parts: list, skin } = simpleCar(parts, design, true);
       const paint = new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.4 });
       for (const { material, shape } of list) {
-        if (material === 'skin' || material === 'paintwork') model.add(shape, material === 'skin' ? skin : paint, true);
-        else model.add(shape, parts.materials[material]);
+        if (material === 'skin' || material === 'paintwork') model.body(shape, material === 'skin' ? skin : paint, true);
+        else model.body(shape, parts.materials[material], false, material === 'headlight' || material === 'brakeLight');
       }
       for (const { material, shape } of gear) model.add(shape, parts.materials[material]);
       return model;
@@ -102,7 +117,7 @@ export class Traffic {
     this.police = car(EVERYDAY.police, [...gear].map(([material, shapes]) => ({ material, shape: mergeGeometries(shapes) }))).decals(policeDecals());
 
     const big = bus();
-    this.bus = make().add(big.shape, big.materials, true);
+    this.bus = make().body(big.shape, big.materials, true);
     for (const { material, shape } of big.wheels) {
       const four = [[3.1, 1], [-2.6, 1], [3.1, -1], [-2.6, -1]].map(([x, side]) =>
         shape.clone().rotateY(side > 0 ? 0 : Math.PI).translate(x, 0.48, side * 1.17));
@@ -122,6 +137,22 @@ export class Traffic {
     scene.add(this.flash);
     this.draw([], 0, 0, 0, 0, 0);
   }
+
+  /** You crashed at (x, z): if there was a vehicle there, it is dented too. */
+  hit(list: (Passing & { z: number })[], x: number, z: number, force: number): void {
+    let nearest: (Passing & { z: number }) | undefined, best = 1;
+    for (const v of list) {
+      const c = Math.cos(v.angle), s = Math.sin(v.angle), dx = x - v.x, dz = z - v.z;
+      const far = Math.hypot((dx * c + dz * s) / (v.kind === 'BUS' ? 58 : 34), (dz * c - dx * s) / 26);
+      if (far < best) [nearest, best] = [v, far];
+    }
+    if (!nearest) return;
+    const { number, kind, angle } = nearest, bus = kind === 'BUS';
+    if (!this.damages.has(number)) this.damages.set(number, new Damage(bus ? 10 : 4.6, bus ? 2.6 : 1.85, 1));
+    this.damages.get(number)!.hit(Math.atan2(z - nearest.z, x - nearest.x) - angle, force);
+  }
+
+  repair(): void { this.damages.clear(); }
 
   /** (x, z) is where the camera looks from and "heading" where it looks to. */
   draw(list: (Passing & { z: number })[], x: number, z: number, fx: number, fz: number, timeMs: number): void {
@@ -145,8 +176,8 @@ export class Traffic {
       const model = v.kind === 'POLICE' ? this.police : v.kind === 'TAXI' ? this.taxi : v.kind === 'BUS' ? this.bus : this.civil[which];
       this.color.setHex(v.kind === 'POLICE' ? EVERYDAY.police.color : v.kind === 'TAXI' ? EVERYDAY.taxi.color
         : v.kind === 'BUS' ? BUS_COLORS[v.number % BUS_COLORS.length] : PAINTS[(v.number * 7) % PAINTS.length]);
-      this.place.makeRotationY(-v.angle).scale(METRES).setPosition(v.x, 0, v.z);
-      model.put(this.place, this.color);
+      this.place.makeRotationY(-v.angle).scale(METRES).setPosition(v.x, heightAt(v.z), v.z);
+      model.put(this.place, this.color, this.damages.get(v.number));
       const half = v.kind === 'BUS' ? 40 : v.kind === 'CAR' ? CIVIL[which].shape!.length * SIZE / 2 : 18.4, wide = v.kind === 'BUS' ? 11 : 7.6;
       this.pool(this.shadow, v, 0, 0, half * 3.1, wide * 4.2);
       this.pool(this.beam, v, half + 48, 0, 112, 50);
@@ -204,7 +235,7 @@ export class Traffic {
 
   private attach(model: Model, v: Spot, ahead: number, y: number, side: number, size: THREE.Vector3, color: number, strength: number): void {
     const c = Math.cos(v.angle), s = Math.sin(v.angle);
-    this.place.makeRotationY(-v.angle).scale(size).setPosition(v.x + c * ahead - s * side, y, v.z + s * ahead + c * side);
+    this.place.makeRotationY(-v.angle).scale(size).setPosition(v.x + c * ahead - s * side, y + heightAt(v.z), v.z + s * ahead + c * side);
     model.put(this.place, this.color.setHex(color).multiplyScalar(strength));
   }
 }

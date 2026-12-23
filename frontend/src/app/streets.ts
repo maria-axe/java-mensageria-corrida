@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { usedRoad, weathered, wornPaint } from './surfaces';
 import type { Measures } from './scene';
 import { TrafficLights } from './traffic-lights';
 import type { Corner } from './traffic-lights';
 import { Piece, distance, photo, repeatPieces, seededRandom, texture } from './shapes';
 import { groundLight } from './lights';
+import { FOOT, heightAt } from './elevation';
 
 // The streets of the open city, as the server sends them. The races use the wider avenues.
 // Nothing is ever closed: the outer streets go around the city.
@@ -12,7 +14,6 @@ export const CURB = 54; // where lampposts and bollards stand, from the asphalt
 
 /** A ramp leaves the city and ends in the middle of the expressway. */
 interface Street { vertical: boolean; at: number; from: number; until: number; ramp: boolean }
-const MOUTH = 230; // from the middle of the expressway to where the sidewalk of a ramp starts
 export interface ParkingSpot { x: number; z: number; spin: number; color: number }
 
 export class Streets {
@@ -40,7 +41,7 @@ export class Streets {
     const spots: { x: number; z: number; spin: number }[] = [];
     for (const r of this.streets) {
       let side = 1;
-      for (let s = r.from + (r.ramp ? MOUTH : 120); s < r.until - 60; s += 170) {
+      for (let s = r.ramp ? FOOT : r.from + 120; s < r.until - 60; s += 170) {
         side = -side;
         const d = (this.width / 2 + 13) * side;
         const p = r.vertical ? new THREE.Vector2(r.at + d, s) : new THREE.Vector2(s, r.at + d);
@@ -69,14 +70,20 @@ export class Streets {
     const stripes: Piece[] = [], yellowLines: Piece[] = [], curbs: Piece[] = [];
     let n = 0;
     for (const r of this.streets) {
-      const mat = photo('asphalt', 0xffffff, r.vertical ? 1 : (r.until - r.from) / 160, r.vertical ? (r.until - r.from) / 160 : 1, 1);
+      const mat = photo('asphalt', 0xffffff, r.vertical ? 1 : (r.until - r.from) / 160, r.vertical ? (r.until - r.from) / 160 : 1, 1.7);
       mat.color.setScalar(2.2);
-      mat.roughness = 0.55;
+      mat.roughness = 0.82;
       mat.envMapIntensity = 0.3;
+      usedRoad(mat);
       const length = r.until - r.from + this.width, middle = (r.from + r.until) / 2;
       const ground = new THREE.Mesh(new THREE.PlaneGeometry(r.vertical ? this.width : length, r.vertical ? length : this.width,
         r.vertical ? 1 : 40, r.vertical ? 40 : 1).rotateX(-Math.PI / 2), mat);
       ground.position.set(r.vertical ? r.at : middle, -0.35 + (r.vertical ? 0.06 : 0), r.vertical ? middle : r.at);
+      if (r.ramp) { // it climbs
+        const p = ground.geometry.attributes['position'];
+        for (let i = 0; i < p.count; i++) p.setY(i, heightAt(p.getZ(i) + middle));
+        ground.geometry.computeVertexNormals();
+      }
       ground.receiveShadow = true;
       scene.add(ground);
       groundLight.apply(ground);
@@ -100,7 +107,7 @@ export class Streets {
       for (let s = r.from; s <= r.until; s += 30) {
         n++;
         const p = at(s), distant = distance(p, this.routes);
-        if (distant < limit + 40 || r.ramp && s < r.from + MOUTH) continue;
+        if (distant < limit + 40 || r.ramp && s < FOOT) continue;
         yellowLines.push({ x: p.x, y: -0.15, z: p.y, spin, scale: new THREE.Vector3(16, 1, 1.6) });
         if (this.crosses(p, r)) continue;
         for (const side of [-1, 1]) curbs.push({ ...beside(s, side * (this.width / 2 + 1.5)), y: 0, spin: -spin, scale: new THREE.Vector3(30.5, 1.2, 3) });
@@ -113,11 +120,11 @@ export class Streets {
     this.paintRoute(stripes, yellowLines);
     this.quietCorners(stripes);
 
-    const coat = new THREE.MeshStandardMaterial({ color: 0xc9c9c4, roughness: 0.7, envMapIntensity: 0.3 });
+    const coat = wornPaint(new THREE.MeshStandardMaterial({ color: 0xc9c9c4, roughness: 0.7, envMapIntensity: 0.3 }));
     const plane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     repeatPieces(scene, plane, coat, stripes);
-    repeatPieces(scene, plane, new THREE.MeshStandardMaterial({ color: 0xd69a1c, roughness: 0.7, envMapIntensity: 0.3 }), yellowLines);
-    repeatPieces(scene, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x8e8c86, roughness: 0.85 }), curbs);
+    repeatPieces(scene, plane, wornPaint(new THREE.MeshStandardMaterial({ color: 0xd69a1c, roughness: 0.7, envMapIntensity: 0.3 })), yellowLines);
+    repeatPieces(scene, new THREE.BoxGeometry(1, 1, 1), weathered(new THREE.MeshStandardMaterial({ color: 0x8e8c86, roughness: 0.85 }), 'concrete'), curbs);
 
     this.lights = new TrafficLights(scene, this.corners(), this.beach);
     this.roadSigns(scene);

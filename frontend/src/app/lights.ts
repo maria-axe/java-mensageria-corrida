@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { heightAt } from './elevation';
 
 const AREA = { width: 6000, height: 7000, z: -1950 }; // the piece of the world that gets painted light
 
@@ -83,7 +84,7 @@ export class NearbyLights {
       .sort((a, b) => a.distant - b.distant);
     this.lights.forEach((lamp, i) => {
       const { lamppost, distant } = near[i];
-      lamp.position.set(lamppost.x, 66, lamppost.z);
+      lamp.position.set(lamppost.x, 66 + heightAt(lamppost.z), lamppost.z);
       lamp.color.setHex(white ? 0xfff4e6 : lamppost.color);
       lamp.intensity = 520 * Math.max(0, 1 - distant / 420) * (white ? 0.7 : 1); // fades gradually, without flickering
     });

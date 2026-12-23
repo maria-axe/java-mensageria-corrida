@@ -30,7 +30,7 @@ public final class Track implements Ground {
     /** A one-way expressway north of the city: six lanes, long bends and a wall on each side. */
     public static final Track EXPRESSWAY = new Track("Neon Expressway", new Point(1300, -2400), new double[][] {
         {2100, -2400}, {2600, -2650}, {3200, -2650}, {3650, -2400}, {4800, -2400}, {4800, -3700},
-        {3500, -3700}, {2900, -3250}, {2100, -3250}, {1500, -3700}, {-700, -3700}, {-700, -2400}}, 360, -14, 600);
+        {3500, -3700}, {2900, -3250}, {2100, -3250}, {1500, -3700}, {-700, -3700}, {-700, -2400}}, 300, -14, 600);
     public static final List<Track> ALL = List.of(SHORE, UPTOWN, EXPRESSWAY);
 
     private final String name;

@@ -4,7 +4,8 @@ package blackout.messaging;
 public final class Topics {
     private Topics() { }
 
-    public static final String SERVER = "localhost:9092";
+    /** The environment variable KAFKA_SERVER changes it, with no need to compile again. */
+    public static final String SERVER = System.getenv().getOrDefault("KAFKA_SERVER", "localhost:9092");
     public static final String TELEMETRY = "race.telemetry";
     public static final String RECEIPTS = "race.receipts";
 }

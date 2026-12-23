@@ -163,6 +163,7 @@ kbd { display: inline-block; padding: 1px 8px; font: 600 11px/1.5 Wide, sans-ser
 .finish.city-map section { width: min(1050px, 92vw); }
 .city-map svg { display: block; width: 100%; height: 66vh; background: #11110f; }
 .city-map .sea { fill: #12303c; }
+.map .sand, .city-map .sand { fill: #7d6d4c; }
 .city-map .road { fill: none; stroke: #bdbbb4; stroke-width: 140; stroke-linejoin: round; }
 .city-map .road.wide { stroke-width: 240; }
 .city-map .me { fill: var(--lime); stroke: #0a0a09; stroke-width: 26; paint-order: stroke; }

@@ -7,12 +7,15 @@ import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.atomic.LongAdder;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Producer and consumer: whoever publishes just leaves the event in the queue and moves on.
  * The queue threads deliver each event to its destination.
  */
 public class SendQueue implements Publisher, AutoCloseable {
+    private static final Logger LOG = LoggerFactory.getLogger(SendQueue.class);
     private final BlockingQueue<Event> queue;
     private final Publisher destination;
     private final LongAdder dropped = new LongAdder();
@@ -22,7 +25,7 @@ public class SendQueue implements Publisher, AutoCloseable {
         this.queue = new ArrayBlockingQueue<>(capacity);
         this.destination = destination;
         for (int i = 0; i < workers; i++) {
-            Thread thread = new Thread(this::consume);
+            Thread thread = new Thread(this::consume, "send-queue-" + (i + 1));
             thread.setDaemon(true); // does not keep the program from closing
             threads.add(thread);
             thread.start();
@@ -52,7 +55,7 @@ public class SendQueue implements Publisher, AutoCloseable {
             } catch (InterruptedException e) {
                 return;
             } catch (RuntimeException e) {
-                System.err.println("Failed to deliver: " + e.getMessage()); // the thread goes on
+                LOG.warn("Failed to deliver an event", e); // the thread goes on
             }
         }
     }

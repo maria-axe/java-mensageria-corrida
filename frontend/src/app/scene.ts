@@ -1,12 +1,15 @@
 import * as THREE from 'three';
-import { loadModels, createCar, parkCars, Models, Vehicle } from './car';
+import { loadModels, createCar, parkCars, Models, Vehicle, SIZE } from './car';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import { Film, WetStreet } from './cinema';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { Scenery, createScenery } from './scenery';
 import { seededRandom, texture } from './shapes';
 import { NearbyLights } from './lights';
+import { SAND, WATER, heightAt } from './elevation';
 import { Effects } from './effects';
 import { Markers, createMarkers } from './markers';
 import { Passing, Traffic } from './traffic';
@@ -18,6 +21,7 @@ export interface Measures {
   streets: { x1: number; y1: number; x2: number; y2: number }[];
   ramps: { x1: number; y1: number; x2: number; y2: number }[]; // from the city up to the expressway
   races: { name: string; width: number; line: { x: number; y: number }[] }[];
+  beach: { x1: number; y1: number; x2: number; y2: number; entrances: number[]; entranceWidth: number };
 }
 
 export interface Snapshot {
@@ -25,6 +29,7 @@ export interface Snapshot {
   laps: number; finishOrder: number; travelledDistance: number;
   wear: number; inPit: boolean; pitRequested: boolean;
   slip: number; drifting: boolean; nitro: number; nitroOn: boolean; impact: number;
+  hits: number; hitAngle: number; hitForce: number; // hard crashes: how many, and the last one
 }
 
 /** "race" and "near" are positions in the list of races, or -1. "stage" changes when the car is moved at once. */
@@ -52,11 +57,16 @@ export class Scene3D {
   private readonly headlight = new THREE.SpotLight(0xf2f6ff, 420, 620, 0.5, 0.7, 1.1);
   private readonly composer: EffectComposer;
   private readonly glow = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.3, 0.5, 1);
+  private readonly wetStreet = new WetStreet(this.camera);
+  private readonly film = new Film();
   private readonly effects = new Effects(this.scene);
   private models!: Models;
   private traffic!: Traffic;
+  private passing: (Passing & { z: number })[] = []; // in the measures of the screen
   private showParked!: (x: number, z: number) => void;
+  private readonly hitsSeen = new Map<number, number>();
   private chosen = 0;
+  private lite = false;
   private sharpness = 1;
   private pace = 16;         // average time between frames, in ms
   private slowFrames = 0;
@@ -68,7 +78,8 @@ export class Scene3D {
 
   /** Loads the cars before showing anything. */
   static async create(canvas: HTMLCanvasElement, measures: Measures): Promise<Scene3D> {
-    const scene = new Scene3D(canvas, measures);
+    await document.fonts.load('700 50px Signs', 'カ').catch(() => []); // the signs are drawn with it
+    const scene = new Scene3D(canvas, measures, await new HDRLoader().loadAsync('textures/night-city.hdr'));
     scene.models = await loadModels();
     scene.showParked = parkCars(scene.scene, scene.models, scene.scenery.parkingSpots);
     scene.traffic = new Traffic(scene.scene, scene.models, scene.scenery.patrols);
@@ -101,7 +112,7 @@ export class Scene3D {
     return photograph(this.models);
   }
 
-  private constructor(canvas: HTMLCanvasElement, private readonly measures: Measures) {
+  private constructor(canvas: HTMLCanvasElement, private readonly measures: Measures, night: THREE.Texture) {
     this.renderer = new THREE.WebGLRenderer({ canvas });
     this.renderer.debug.checkShaderErrors = false; // checking each one freezes the screen; turn it on when editing shaders
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -121,20 +132,22 @@ export class Scene3D {
     this.scenery = createScenery(this.scene, measures);
     this.markers = createMarkers(this.scene, measures);
     this.nearbyLights = new NearbyLights(this.scene, this.scenery.lampposts);
-    this.createSky();
+    this.createSky(night);
     // the glow rising from the city
     this.scene.add(new THREE.HemisphereLight(0x5b6c9c, 0xff9c55, 0.55), this.headlight, this.headlight.target);
 
     // the image goes through a filter that makes strong lights glow around them
-    const screen = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+    const screen = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) });
     this.composer = new EffectComposer(this.renderer, screen);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.composer.addPass(this.wetStreet);
     this.composer.addPass(this.glow);
     this.composer.addPass(new OutputPass());
+    this.composer.addPass(this.film);
   }
 
   /** Drawn sky: deep blue, stars, moon and the city glow on the horizon. */
-  private createSky(): void {
+  private createSky(night: THREE.Texture): void {
     const sky = texture(4096, 2048, (c) => {
       const gradient = c.createLinearGradient(0, 0, 0, 1024);
       [[0, '#02040b'], [0.5, '#050b1d'], [0.8, '#0d1a38'], [0.93, '#24294a'], [1, '#4a3a4a']]
@@ -174,20 +187,17 @@ export class Scene3D {
     this.scene.background = sky;
     this.scene.fog = new THREE.Fog(0x10172b, 900, 9000);
 
-    // the car reflections come from street lights, set up in a separate scene
+    // reflections: a photo of a real square at night, all around, plus our own rows of lampposts
     const street = new THREE.Scene();
-    street.background = new THREE.Color(0x0a0f1e);
-    const lamp = (color: number, force: number, x: number, y: number, z: number, l: number, a: number, f: number) => {
-      const mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-      mat.color.setHex(color).multiplyScalar(force);
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(l, a, f), mat);
-      mesh.position.set(x, y, z);
-      street.add(mesh);
-    };
-    for (let i = -3; i <= 3; i++) {
-      lamp(0xffb765, 26, i * 9, 12, 7, 3, 0.4, 1); // rows of lampposts
-      lamp(0xffe2bd, 22, i * 9 + 4, 12, -7, 3, 0.4, 1);
-      for (const z of [-20, 20]) lamp(i % 2 ? 0xffc890 : 0x9fc0ff, 1.3, i * 9, 5, z, 6, 9, 1); // buildings
+    const around = new THREE.MeshBasicMaterial({ map: night, side: THREE.BackSide });
+    around.color.setScalar(1.5);
+    street.add(new THREE.Mesh(new THREE.SphereGeometry(60, 48, 24), around));
+    for (let i = -3; i <= 3; i++) for (const [color, force, shift, z] of [[0xffb765, 20, 0, 7], [0xffe2bd, 17, 4, -7]]) {
+      const mat = new THREE.MeshBasicMaterial({ color });
+      mat.color.multiplyScalar(force);
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(3, 0.4, 1), mat);
+      lamp.position.set(i * 9 + shift, 12, z);
+      street.add(lamp);
     }
     const generator = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = generator.fromScene(street, 0.015).texture;
@@ -197,8 +207,8 @@ export class Scene3D {
 
   // shadows are only computed near where the camera looks
   private lightArea(x: number, z: number): void {
-    this.moon.target.position.set(x, 0, z);
-    this.moon.position.set(x, 0, z).addScaledVector(this.moonDirection, 1000);
+    this.moon.target.position.set(x, heightAt(z), z);
+    this.moon.position.set(x, heightAt(z), z).addScaledVector(this.moonDirection, 1000);
   }
 
   draw(state: RaceState, nowMs: number): void {
@@ -218,6 +228,7 @@ export class Scene3D {
       const x = snapshot.x - this.measures.width / 2, z = snapshot.y - this.measures.height / 2;
       car.move(x, z, snapshot, steps);
       this.emitEffects(snapshot, x, z);
+      this.wreck(car, snapshot, x, z);
     }
     this.effects.animate(seconds);
 
@@ -225,6 +236,7 @@ export class Scene3D {
     if (!me) return;
     this.follow(me, steps);
     this.glow.strength = 0.24;
+    this.film.show(this.lite ? 0 : Math.max(0, Math.min(1, Math.abs(me.speed) / 11 - 0.35)) + (me.nitroOn ? 0.35 : 0), nowMs);
     this.scenery.animate(nowMs);
     this.scenery.lights.show(state.lights, nowMs);
     this.drawTraffic(state.traffic, nowMs);
@@ -234,7 +246,8 @@ export class Scene3D {
 
   private drawTraffic(traffic: Passing[], nowMs: number): void {
     const { width, height } = this.measures, look = this.camera.getWorldDirection(new THREE.Vector3());
-    this.traffic.draw(traffic.map((v) => ({ ...v, x: v.x - width / 2, z: v.y - height / 2 })),
+    this.passing = traffic.map((v) => ({ ...v, x: v.x - width / 2, z: v.y - height / 2 }));
+    this.traffic.draw(this.passing,
       this.camera.position.x, this.camera.position.z, look.x, look.z, nowMs);
   }
 
@@ -251,9 +264,10 @@ export class Scene3D {
     this.resize(size.x, size.y);
   }
 
-  /** Light graphics: no moon shadow (the spot under the car stays) and less sharpness. */
+  /** Light graphics: no moon shadow (the spot under the car stays), no mirrored street and less sharpness. */
   adjust(lite: boolean): void {
-    this.moon.castShadow = !lite;
+    this.lite = lite;
+    this.moon.castShadow = this.wetStreet.enabled = !lite;
     this.sharpness = Math.min(window.devicePixelRatio, 1.25) * (lite ? 0.75 : 1);
     this.slowFrames = 0;
     this.pace = 16;
@@ -271,20 +285,42 @@ export class Scene3D {
   enter(race: number): void {
     this.cars.forEach((car, number) => (car.group.visible = number === 0));
     this.effects.clear();
+    this.traffic.repair();
     this.heading = undefined;
     this.markers.show(race);
   }
 
+  /** Dents where the car was hit. The pit repairs them, and so does a new race. */
+  private wreck(car: Vehicle, snapshot: Snapshot, x: number, z: number): void {
+    const seen = this.hitsSeen.get(snapshot.number) ?? 0;
+    this.hitsSeen.set(snapshot.number, snapshot.hits);
+    if (snapshot.inPit || snapshot.hits < seen || !snapshot.hits) return void (car.damage.total && car.damage.repair());
+    const c = Math.cos(snapshot.angle), s = Math.sin(snapshot.angle);
+    if (snapshot.hits > seen) {
+      const at = car.damage.hit(snapshot.hitAngle, snapshot.hitForce);
+      const px = x + (at.x * c - at.z * s) * SIZE, pz = z + (at.x * s + at.z * c) * SIZE, out = snapshot.angle + snapshot.hitAngle;
+      const design = GARAGE[snapshot.number === 0 ? this.chosen : snapshot.number % GARAGE.length];
+      this.effects.shatter(px, pz, Math.cos(out), Math.sin(out), snapshot.hitForce, snapshot.number === 0 ? design.color : COLORS[snapshot.number % COLORS.length]);
+      if (snapshot.number === 0) this.traffic.hit(this.passing, px, pz, snapshot.hitForce);
+      for (let i = 0; i < 4 + 10 * snapshot.hitForce; i++) this.effects.emitSpark(px, pz);
+      for (let i = 0; i < 5 * snapshot.hitForce; i++) this.effects.emitSmoke(px, pz, 0x77726b, 5);
+    }
+    if (car.damage.total > 1.6 && Math.random() < Math.min(0.5, car.damage.total * 0.09)) { // the engine is suffering
+      this.effects.emitSmoke(x + c * 12, z + s * 12, car.damage.total > 4 ? 0x2b2a2a : 0x8d8a88, 8);
+    }
+  }
+
   private emitEffects(snapshot: Snapshot, x: number, z: number): void {
     const c = Math.cos(snapshot.angle), s = Math.sin(snapshot.angle);
-    if (Math.abs(snapshot.slip) > 0.14 && snapshot.speed > 2.5) {
+    const onSand = z > SAND + 10 && Math.abs(snapshot.speed) > 0.5; // sand keeps every track, and flies
+    if (onSand || Math.abs(snapshot.slip) > 0.14 && snapshot.speed > 2.5) {
       for (const side of [-7.8, 7.8]) { // the two rear wheels
         const rx = x - c * 10.5 - s * side, rz = z - s * 10.5 + c * side;
         this.effects.markSkid(`${snapshot.number}:${side}`, rx, rz);
-        if (Math.random() < 0.7) this.effects.emitSmoke(rx, rz);
+        if (Math.random() < (onSand ? snapshot.speed / 12 : 0.7)) this.effects.emitSmoke(rx, rz, z > WATER - 30 ? 0xa9bcc6 : onSand ? 0x6e5f47 : undefined);
       }
     }
-    if (snapshot.impact > 0.35) for (let i = 0; i < 3; i++) this.effects.emitSpark(x + c * 12, z + s * 12);
+    if (snapshot.impact > 0.35 && z < WATER - 30) for (let i = 0; i < 3; i++) this.effects.emitSpark(x + c * 12, z + s * 12);
   }
 
   // The camera looks where the car is going, not where it points: when drifting, the car
@@ -305,15 +341,16 @@ export class Scene3D {
     const tremble = Math.max(0, speedRatio - 0.85) * 0.5 + (me.nitroOn ? 0.25 : 0) + me.impact * 2.5;
     const shake = () => (Math.random() - 0.5) * tremble;
     const fx = Math.cos(this.heading), fz = Math.sin(this.heading);
-    this.camera.position.set(x - fx * this.distance + shake(), 23 - 3 * speedRatio + shake(),
-      z - fz * this.distance + shake());
-    this.camera.lookAt(x + fx * 60, 9, z + fz * 60);
+    const back = z - fz * this.distance; // on a ramp, the camera must stay above the road behind the car
+    this.camera.position.set(x - fx * this.distance + shake(), Math.max(heightAt(back), heightAt(z) - 6) + 23 - 3 * speedRatio + shake(),
+      back + shake());
+    this.camera.lookAt(x + fx * 60, heightAt(z + fz * 60) + 9, z + fz * 60);
     this.showParked(x + fx * 700, z + fz * 700);
     this.lightArea(x + fx * 200, z + fz * 200);
     this.nearbyLights.follow(x + fx * 60, z + fz * 60);
     const c = Math.cos(me.angle), s = Math.sin(me.angle);
-    this.headlight.position.set(x + c * 14, 9, z + s * 14);
-    this.headlight.target.position.set(x + c * 220, -6, z + s * 220);
+    this.headlight.position.set(x + c * 14, heightAt(z) + 9, z + s * 14);
+    this.headlight.target.position.set(x + c * 220, heightAt(z + s * 220) - 6, z + s * 220);
   }
 
   /** Changes the car in the showroom, which is also the one you will drive. */
@@ -328,6 +365,7 @@ export class Scene3D {
   /** Start screen: the camera wanders around the car, on the beach avenue. */
   showCar(timeMs: number): void {
     this.placeShowroom(timeMs);
+    this.film.show(0, timeMs);
     this.glow.strength = 0.12; // up close, the glare would hide the car
     this.scenery.animate(timeMs);
     this.scenery.lights.show('', timeMs);

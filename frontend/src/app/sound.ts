@@ -1,10 +1,12 @@
+import { wavesBroken } from './waves';
 import { Snapshot } from './scene';
 import type { Passing } from './traffic';
 import { Engine, GARAGE } from './garage';
 import { revs } from './dashboard';
+import { ENGINES, LOOPS, PAD, family, firing, loadSamples } from './samples';
 
-// All the effects are made in code with the browser's Web Audio API: sources (an engine, noise)
-// go through filters and volumes until the speakers. Only the songs are files (public/CREDITS.md).
+// Real recordings (samples.ts) go through filters and volumes until the speakers, with the browser's
+// Web Audio API. Only the wind and the beeps are still made in code.
 
 export const VOLUMES = [
   { name: 'Off', gain: 0 }, { name: 'Low', gain: 0.3 }, { name: 'Medium', gain: 0.6 }, { name: 'High', gain: 1 },
@@ -18,29 +20,42 @@ export const SONGS = [
   { file: 'dragged-through-hellfire', title: 'Dragged Through Hellfire', artist: 'Zander Noriega' },
 ];
 
-const RECORDED_RPM = 3000; // speed at which the engine loops are written
 const IDLE = 0.11;         // of the rev counter, which goes up to 8000
 const NEAREST_BOTS = 4;    // each engine costs processing: only the closest ones are heard
 const METER = 8;
 
+// Distances to the water, in the units of the server. Between the avenue and the sand, the sea takes over from the music.
+const SAND_STARTS = 250, MUSIC_YIELDS = 500, SEA_RULES = 170;
+const MUSIC_BY_THE_SEA = 0.16; // what is left of the music there, with both volumes on High
+
 /** A sound that never stops: only its volume and filter change. */
-interface Layer { gain: GainNode; filter: BiquadFilterNode }
-interface Voice { source?: AudioBufferSourceNode; tone: BiquadFilterNode; pan: StereoPannerNode; gain: GainNode; car: number; distance: number }
+interface Layer { gain: GainNode; filter: BiquadFilterNode; source?: AudioBufferSourceNode }
+/** One engine: all its loops play together, and only the ones close to the current revs are heard. */
+interface Running { design: Engine; loops: { source: AudioBufferSourceNode; gain: GainNode; hz: number }[] }
+interface Voice { running?: Running; tone: BiquadFilterNode; pan: StereoPannerNode; gain: GainNode; car: number; distance: number }
 
 const limit = (v: number) => Math.max(0, Math.min(1, v));
+
+/** 0 = the music as the player chose; 1 = at the edge of the water, where the sea is what one hears. */
+export function seaside(toWater: number): number {
+  const t = limit((MUSIC_YIELDS - toWater) / (MUSIC_YIELDS - SEA_RULES));
+  return t * t * (3 - 2 * t);
+}
 
 export class Sound {
   private context?: AudioContext; // the browser only allows sound after a click or a key
   private effects!: GainNode;     // volume chosen by the player
   private world!: GainNode;       // zero while paused
-  private music!: GainNode;
+  private music!: GainNode;       // volume chosen by the player
+  private musicBySea!: GainNode;  // and how much of it the sea lets through
+  private surf!: GainNode;        // the roar and every breaking wave
   private musicTone!: BiquadFilterNode;
   private noise!: AudioBuffer;
-  private readonly loops = new Map<Engine, AudioBuffer>();
+  private samples = new Map<string, AudioBuffer>();
   private readonly player = new Audio();
   private song = Math.floor(Math.random() * SONGS.length);
 
-  private engine!: { source?: AudioBufferSourceNode; tone: BiquadFilterNode; gain: GainNode; whistle: OscillatorNode; whistleGain: GainNode };
+  private engine!: { running?: Running; input: GainNode; tone: BiquadFilterNode; gain: GainNode; whistle: BiquadFilterNode; whistleGain: GainNode };
   private bots: Voice[] = [];
   private wind!: Layer;
   private road!: Layer;
@@ -59,6 +74,7 @@ export class Sound {
   private throttle = false;
   private nitroOn = false;
   private impact = 0;
+  private waves = 0;
   private nextCrash = 0;
   private nextWrench = 0;
   private countdown = 0;
@@ -77,7 +93,7 @@ export class Sound {
     master.ratio.value = 12;
     master.attack.value = 0.002;
     const output = c.createGain();
-    output.gain.value = 0.55;
+    output.gain.value = 0.5;
     master.connect(output).connect(c.destination);
     this.effects = this.volume(master, 1);
     this.world = this.volume(this.effects, 1);
@@ -89,21 +105,30 @@ export class Sound {
     this.world.connect(echo);
 
     this.music = this.volume(master, 0);
-    this.musicTone = this.filter(this.music, 'lowpass', 20000);
+    this.musicBySea = this.volume(this.music, 1);
+    this.musicTone = this.filter(this.musicBySea, 'lowpass', 20000);
     c.createMediaElementSource(this.player).connect(this.musicTone);
 
     this.noise = this.makeBuffer(3, () => Math.random() * 2 - 1);
     this.wind = this.layer('bandpass', 500, 0.5);
-    this.road = this.layer('lowpass', 160, 0.7);
-    this.skid = this.layer('bandpass', 900, 9);
-    this.skidHigh = this.layer('bandpass', 1900, 14);
-    this.nitro = this.layer('bandpass', 1400, 0.6);
-    this.sea = this.layer('lowpass', 420, 0.3);
-    this.swell();
+    this.road = this.layer('lowpass', 900, 0.5, false);
+    this.skid = this.layer('lowpass', 5200, 0.5, false);    // rubber dragged on the asphalt
+    this.skidHigh = this.layer('highpass', 500, 0.5, false); // and the squeal
+    this.nitro = this.layer('bandpass', 1400, 0.6, false);
+    this.surf = this.volume(this.world, 1);
+    this.sea = this.layer('lowpass', 9000, 0.3, false, this.surf);
     this.buildEngines();
-    this.startEngine();
     this.apply();
     this.playSong();
+    void loadSamples(c).then((samples) => {
+      this.samples = samples;
+      for (const [layer, name] of [[this.road, 'road'], [this.skid, 'burnout'], [this.skidHigh, 'squeal'], [this.nitro, 'air'], [this.sea, 'sea']] as const) {
+        layer.source = this.loopSample(name, LOOPS[name]);
+        layer.source?.connect(layer.filter);
+      }
+      this.startEngine();
+      for (const voice of this.bots) voice.car = -1; // whoever was already near gets an engine now
+    });
   }
 
   setVolumes(music: number, effects: number): void {
@@ -121,19 +146,20 @@ export class Sound {
     this.design = GARAGE[car];
     if (!this.context) return;
     this.startEngine();
-    const now = this.context.currentTime, { gain, tone, source } = this.engine;
-    const rate = source!.playbackRate, base = 8000 / RECORDED_RPM;
-    for (const p of [rate, gain.gain, tone.frequency]) p.cancelScheduledValues(now);
-    rate.setValueAtTime(IDLE * base, now);
-    rate.linearRampToValueAtTime(0.72 * base, now + 0.32);
-    rate.exponentialRampToValueAtTime(IDLE * base, now + 1.5);
+    const now = this.context.currentTime, { gain, tone, running } = this.engine;
+    for (const p of [gain.gain, tone.frequency]) p.cancelScheduledValues(now);
+    if (!running) return;
+    for (let i = 0; i <= 34; i++) { // up fast, then the engine falls back on its own weight
+      const t = i * 0.05, turns = t < 0.32 ? IDLE + (0.74 - IDLE) * (t / 0.32) : IDLE + (0.74 - IDLE) * Math.exp(-(t - 0.32) * 2.6);
+      this.rev(running, turns, 0.03, now + t);
+    }
     gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(0.24, now + 0.12);
-    gain.gain.setValueAtTime(0.24, now + 0.35);
+    gain.gain.linearRampToValueAtTime(0.6, now + 0.12);
+    gain.gain.setValueAtTime(0.6, now + 0.35);
     gain.gain.linearRampToValueAtTime(0, now + 1.7);
-    tone.frequency.setValueAtTime(700, now);
-    tone.frequency.linearRampToValueAtTime(5200, now + 0.32);
-    tone.frequency.exponentialRampToValueAtTime(500, now + 1.3);
+    tone.frequency.setValueAtTime(1500, now);
+    tone.frequency.linearRampToValueAtTime(9000, now + 0.32);
+    tone.frequency.exponentialRampToValueAtTime(1500, now + 1.3);
   }
 
   /** Out of the showroom and into the street. */
@@ -143,6 +169,7 @@ export class Sound {
     this.newStage();
     if (!this.context) return;
     this.startEngine();
+    this.shot('start', { gain: 0.5 });
     this.engine.gain.gain.cancelScheduledValues(0);
     this.engine.tone.frequency.cancelScheduledValues(0);
     this.apply();
@@ -158,12 +185,13 @@ export class Sound {
     this.racing = this.paused = false;
     if (!this.context) return;
     this.silence();
-    this.fade(this.sea.gain, 0.05);
+    this.fade(this.sea.gain, 0.12);
     this.apply();
   }
 
   pause(paused: boolean): void {
     this.paused = paused;
+    if (paused && this.context) this.yieldToSea(0); // the sea is silent too
     this.apply();
   }
 
@@ -180,7 +208,7 @@ export class Sound {
   }
 
   /** Follows the race: called with each state the server sends. */
-  update(cars: Snapshot[], traffic: Passing[], accelerating: boolean, countdown: number, over: boolean, nearSea: number): void {
+  update(cars: Snapshot[], traffic: Passing[], accelerating: boolean, countdown: number, over: boolean, toWater: number): void {
     if (!this.context || !this.racing) return;
     const me = cars.find((f) => f.number === 0)!;
     this.countDown(countdown);
@@ -193,11 +221,12 @@ export class Sound {
     this.playBots([...cars.filter((f) => f.number !== 0 && !f.inPit), ...traffic.map((v) => ({ ...v, number: v.number + 100 }))], me);
     this.playHorns(traffic, me);
 
-    this.fade(this.wind.gain, 0.34 * ratio * ratio);
+    this.fade(this.wind.gain, 0.2 * ratio * ratio);
     this.wind.filter.frequency.value = 350 + 900 * ratio;
-    this.fade(this.road.gain, 0.5 * ratio);
-    this.fade(this.sea.gain, 0.09 * nearSea);
-    this.playSkid(cars, me);
+    this.fade(this.road.gain, 1.1 * ratio);
+    if (this.road.source) this.glide(this.road.source.playbackRate, 0.7 + 0.6 * ratio, 0.2);
+    this.playSea(toWater);
+    this.playSkid(cars, me, toWater < SAND_STARTS);
     this.playNitro(me.nitroOn);
     const now = this.context.currentTime;
     if (me.impact > this.impact + 0.08 && now > this.nextCrash) {
@@ -218,34 +247,38 @@ export class Sound {
 
   // ---- engines ----
 
-  /**
-   * Writes the sound of an engine as it is born: one small explosion per cylinder, in order.
-   * More cylinders, more explosions per turn, higher pitch. When they are not all equal, the
-   * engine "gallops", like an old V8. The loop plays faster or slower according to the revs.
-   */
-  private engineLoop(engine: Engine): AudioBuffer {
-    const known = this.loops.get(engine);
-    if (known) return known;
-    const rate = this.context!.sampleRate, cycles = 10;
-    const cycle = Math.round((rate * 120) / RECORDED_RPM); // every cylinder fires once in two turns
-    const buffer = this.context!.createBuffer(1, cycle * cycles, rate);
-    const data = buffer.getChannelData(0), gap = cycle / engine.cylinders;
-    for (let n = 0; n < cycles * engine.cylinders; n++) {
-      const k = n % engine.cylinders;
-      const strength = 1 - (0.3 + 0.7 * engine.rough) * [0, 0.55, 0.1, 0.3, 0.6, 0, 0.45, 0.2][k % 8] + (Math.random() - 0.5) * 0.3;
-      const start = Math.round((n + engine.rough * [0, 0.2, 0, -0.16, 0.12, 0, -0.2, 0][k % 8]) * gap) + data.length;
-      for (let i = 0; i < gap * 4; i++) {
-        const t = i / gap;
-        // a sharp crack, the pipe ringing after it, and the hiss of the gas
-        data[(start + i) % data.length] += strength * (Math.exp(-t * 9) + 0.45 * Math.exp(-t * 3) * Math.sin(2 * Math.PI * t * 2.3)
-          + 0.5 * Math.exp(-t * 4) * (Math.random() * 2 - 1));
-      }
+  /** Starts every loop of an engine, all silent. */
+  private run(design: Engine, target: AudioNode): Running {
+    const name = family(design);
+    const loops = ENGINES[name].flatMap(({ hz, seconds }, i) => {
+      const source = this.loopSample(`${name}-${i + 1}`, seconds);
+      if (!source) return [];
+      const gain = this.volume(target, 0);
+      source.connect(gain);
+      return [{ source, gain, hz }];
+    });
+    return { design, loops };
+  }
+
+  private stop(running?: Running): void {
+    for (const { source, gain } of running?.loops ?? []) {
+      source.stop();
+      gain.disconnect();
     }
-    const mean = data.reduce((s, v) => s + v, 0) / data.length;
-    const level = Math.sqrt(data.reduce((s, v) => s + (v - mean) ** 2, 0) / data.length);
-    for (let i = 0; i < data.length; i++) data[i] = ((data[i] - mean) / level) * 0.25;
-    this.loops.set(engine, buffer);
-    return buffer;
+  }
+
+  /** Takes an engine to these revs (0 to 1): changes the speed of each loop and which ones are heard. */
+  private rev({ design, loops }: Running, turns: number, time: number, when = this.context!.currentTime, shift = 1): void {
+    const hz = firing(design, turns) * (1 + (Math.random() - 0.5) * 0.012); // no engine holds a perfectly still note
+    let above = loops.findIndex((l) => l.hz > hz);
+    if (above < 0) above = loops.length;
+    const low = loops[above - 1], high = loops[above];
+    const share = !low ? 1 : !high ? 0 : Math.log(hz / low.hz) / Math.log(high.hz / low.hz);
+    for (const l of loops) {
+      l.source.playbackRate.setTargetAtTime((hz / l.hz) * shift, when, time);
+      const heard = l === low ? Math.cos((share * Math.PI) / 2) : l === high ? Math.sin((share * Math.PI) / 2) : 0;
+      l.gain.gain.setTargetAtTime(heard, when, time);
+    }
   }
 
   private buildEngines(): void {
@@ -253,10 +286,16 @@ export class Sound {
     const gain = this.volume(this.world, 0);
     const tone = this.filter(gain, 'lowpass', 900, 0.8);
     const whistleGain = this.volume(this.world, 0); // the turbo
-    const whistle = c.createOscillator();
-    whistle.connect(whistleGain);
-    whistle.start();
-    this.engine = { tone, gain, whistle, whistleGain };
+    const whistle = this.filter(whistleGain, 'bandpass', 3000, 22); // air squeezed into one note
+    this.loop(this.noise).connect(whistle);
+    // a little distortion holds the engine together; less boom and more rasp, or small speakers play nothing
+    const drive = c.createWaveShaper();
+    drive.curve = Float32Array.from({ length: 513 }, (_, i) => Math.tanh(((i - 256) / 256) * 2) / Math.tanh(2));
+    drive.connect(tone);
+    const rasp = this.filter(drive, 'peaking', 1900, 0.5), boom = this.filter(rasp, 'lowshelf', 130);
+    rasp.gain.value = 9;
+    boom.gain.value = -6;
+    this.engine = { input: this.volume(boom, 1.3), tone, gain, whistle, whistleGain };
     for (let i = 0; i < NEAREST_BOTS; i++) {
       const pan = c.createStereoPanner(), volume = c.createGain();
       volume.gain.value = 0;
@@ -266,40 +305,34 @@ export class Sound {
   }
 
   private startEngine(): void {
-    this.engine.source?.stop();
-    const c = this.context!, source = this.loop(this.engineLoop(this.design.engine));
-    // the exhaust: a deep body, a growl in the middle, and some distortion
-    const drive = c.createWaveShaper();
-    drive.curve = Float32Array.from({ length: 513 }, (_, i) => Math.tanh(((i - 256) / 256) * 3.2 + 0.25) - Math.tanh(0.25));
-    drive.connect(this.engine.tone);
-    const growl = this.filter(drive, 'peaking', 480, 1.1);
-    growl.gain.value = 5;
-    const body = this.filter(growl, 'peaking', 110, 0.9);
-    body.gain.value = 3 + 4 * this.design.engine.rough;
-    source.connect(body);
-    this.engine.source = source;
+    this.stop(this.engine.running);
+    this.engine.running = this.run(this.design.engine, this.engine.input);
+    this.rev(this.engine.running, IDLE, 0.01);
   }
 
   private playEngine(kmh: number, accelerating: boolean, waiting: boolean): void {
     const c = this.context!, e = this.engine, { gear, rpm } = revs(kmh);
     // on the start line there is no gear in: the revs follow the pedal
     const turns = waiting ? (accelerating ? 0.62 + Math.random() * 0.03 : IDLE) : Math.max(IDLE, rpm / 100);
-    this.glide(e.source!.playbackRate, (turns * 8000) / RECORDED_RPM, waiting ? 0.14 : 0.045);
-    this.glide(e.tone.frequency, 450 + 1900 * turns + (accelerating ? 3200 * turns + 500 : 0), 0.06);
-    if (c.currentTime > this.shiftEnd) this.fade(e.gain, 0.1 + 0.07 * turns + (accelerating ? 0.09 : 0), 0.05);
+    if (e.running) this.rev(e.running, turns, waiting ? 0.14 : 0.05);
+    // foot down, the exhaust opens up; foot off, it goes dull
+    this.glide(e.tone.frequency, accelerating ? 4500 + 9000 * turns : 1300 + 2200 * turns, 0.07);
+    if (c.currentTime > this.shiftEnd) this.fade(e.gain, 0.26 + 0.12 * turns + (accelerating ? 0.24 : 0), 0.06);
 
     const turbo = this.design.engine.turbo ?? 0;
     this.glide(e.whistle.frequency, 2600 + 5200 * turns, 0.15);
-    this.fade(e.whistleGain, accelerating ? 0.012 * turbo * turns * turns : 0, 0.12);
+    this.fade(e.whistleGain, accelerating ? 0.5 * turbo * turns * turns : 0, 0.12);
     const shifted = gear > this.gear && this.gear > 0;
     const released = this.throttle && !accelerating && turns > 0.5;
     if (shifted) { // a short cut in the power
-      this.fade(e.gain, 0.04, 0.012);
-      this.shiftEnd = c.currentTime + 0.08;
+      this.fade(e.gain, 0.09, 0.012);
+      this.shiftEnd = c.currentTime + 0.09;
+      this.shot('gear', { gain: 0.12 });
+      if (turns > 0.2 && accelerating) this.shot(`bang-${1 + Math.floor(Math.random() * 4)}`, { gain: 0.3, wait: 0.05, rate: 1.1 });
     }
-    if ((shifted || released) && turbo) this.burst({ from: 5200, to: 1500, time: 0.32, gain: 0.2 * turbo, q: 1.2 });
+    if ((shifted || released) && turbo) this.shot('blow-off', { gain: 0.22 * turbo, rate: 0.75 + Math.random() * 0.1 });
     if (released) { // unburnt fuel pops in the exhaust
-      for (let i = 0; i < 4; i++) this.burst({ from: 420, to: 130, time: 0.07, gain: 0.5 * Math.random(), q: 1.5, wait: 0.12 + i * 0.09 + Math.random() * 0.06 });
+      for (let i = 0; i < 3; i++) this.shot(`bang-${1 + Math.floor(Math.random() * 4)}`, { gain: 0.25 + 0.4 * Math.random(), rate: 0.85 + Math.random() * 0.4, wait: 0.1 + i * 0.13 + Math.random() * 0.08 });
     }
     this.gear = gear;
     this.throttle = accelerating;
@@ -315,9 +348,8 @@ export class Sound {
       let voice = this.bots.find((v) => v.car === f.number);
       if (!voice) {
         voice = free.pop()!;
-        voice.source?.stop();
-        voice.source = this.loop(this.engineLoop(GARAGE[f.number % GARAGE.length].engine));
-        voice.source.connect(voice.tone);
+        this.stop(voice.running);
+        voice.running = this.run(GARAGE[f.number % GARAGE.length].engine, voice.tone);
         voice.car = f.number;
         voice.distance = meters;
       }
@@ -325,10 +357,10 @@ export class Sound {
       voice.distance = meters;
       const side = ((f.y - me.y) * Math.cos(me.angle) - (f.x - me.x) * Math.sin(me.angle)) / METER;
       const turns = Math.max(IDLE, revs(Math.abs(f.speed) * 30).rpm / 100);
-      this.glide(voice.source!.playbackRate, ((turns * 8000) / RECORDED_RPM) * (343 / (343 + Math.max(-60, Math.min(60, leaving)))), 0.07);
-      this.glide(voice.tone.frequency, 500 + 3200 / (1 + meters / 12), 0.1);
+      this.rev(voice.running!, turns, 0.07, undefined, 343 / (343 + Math.max(-60, Math.min(60, leaving))));
+      this.glide(voice.tone.frequency, 700 + 7000 / (1 + meters / 10), 0.1);
       this.glide(voice.pan.pan, Math.max(-0.85, Math.min(0.85, side / (meters + 3))), 0.08);
-      this.fade(voice.gain, 0.3 / (1 + (meters / 9) ** 1.5), 0.08);
+      this.fade(voice.gain, (f.number > 100 ? 0.45 : 0.95) / (1 + (meters / 9) ** 1.5), 0.08); // ordinary cars are quieter
     }
     for (const voice of free) {
       this.fade(voice.gain, 0, 0.1);
@@ -341,47 +373,63 @@ export class Sound {
     for (const v of traffic) {
       const meters = Math.hypot(v.x - me.x, v.y - me.y) / METER;
       if (v.honking && !this.honking.has(v.number) && meters < 60) {
-        const pitch = v.kind === 'BUS' ? 0.62 : 0.92 + (v.number % 5) * 0.05, gain = 0.16 / (1 + meters / 14);
-        for (const note of [420, 528]) this.tone(note * pitch, note * pitch, 0.42, gain, 'sawtooth');
+        this.shot('horn', { gain: 0.6 / (1 + meters / 14), rate: v.kind === 'BUS' ? 0.6 : 0.88 + (v.number % 5) * 0.06 });
       }
       if (v.honking) this.honking.add(v.number);
       else this.honking.delete(v.number);
     }
   }
 
-  // ---- tyres, nitro, collisions and pit ----
+  // ---- tyres, nitro, collisions, sea and pit ----
 
-  private playSkid(cars: Snapshot[], me: Snapshot): void {
+  /** The roar is always there; each wave that breaks on the screen is heard breaking. The music makes room for them. */
+  private playSea(toWater: number): void {
+    const inTheAir = limit(1 - (toWater - 500) / 1200), near = inTheAir * Math.exp(-Math.max(0, toWater - 20) / 420);
+    this.fade(this.sea.gain, 0.75 * near + 0.05 * inTheAir, 0.3);
+    this.yieldToSea(seaside(toWater));
+    const broken = wavesBroken(performance.now() + 1500); // the recording starts with the wave still rising
+    if (broken === this.waves) return;
+    this.waves = broken;
+    if (near > 0.06) this.shot(`wave-${1 + (((broken * 7) % 3) + 3) % 3}`, { gain: 1.5 * near, rate: 0.86 + Math.random() * 0.16, into: this.surf });
+  }
+
+  /** The sea belongs to the effects: with those low, the music goes lower still, and with no effects it stays. */
+  private yieldToSea(howMuch: number): void {
+    const { music, effects } = this.volumes;
+    const left = effects && music ? Math.min(1, (MUSIC_BY_THE_SEA * effects) / music) : 1;
+    this.fade(this.musicBySea, 1 - howMuch * (1 - left), 0.5);
+  }
+
+  private playSkid(cars: Snapshot[], me: Snapshot, onSand: boolean): void {
     const sliding = (f: Snapshot) => (f.speed > 2 ? limit((Math.abs(f.slip) - 0.1) * 2.6) * limit(f.speed / 6) : 0);
-    const mine = sliding(me);
+    const mine = onSand ? 0 : sliding(me); // tyres do not squeal on sand
     const others = Math.max(0, ...cars.filter((f) => f.number !== 0)
       .map((f) => sliding(f) / (1 + (Math.hypot(f.x - me.x, f.y - me.y) / METER / 10) ** 2)));
     const amount = Math.max(mine, others * 0.5);
-    const pitch = 760 + 260 * limit(me.speed / 9) + 130 * mine + Math.random() * 60; // rubber never screeches in one note
-    this.glide(this.skid.filter.frequency, pitch, 0.05);
-    this.glide(this.skidHigh.filter.frequency, pitch * 2.07, 0.05);
-    this.fade(this.skid.gain, 1.5 * amount, 0.05);
-    this.fade(this.skidHigh.gain, 0.8 * amount * amount, 0.05);
+    // faster and more sideways, the rubber sings higher; it never holds one note
+    const pitch = 0.82 + 0.25 * limit(me.speed / 9) + 0.12 * mine + Math.random() * 0.05;
+    for (const layer of [this.skid, this.skidHigh]) if (layer.source) this.glide(layer.source.playbackRate, pitch, 0.06);
+    this.fade(this.skid.gain, 0.85 * amount, 0.05);
+    this.fade(this.skidHigh.gain, 0.6 * amount * amount, 0.06);
   }
 
   private playNitro(on: boolean): void {
-    this.fade(this.nitro.gain, on ? 0.42 : 0, on ? 0.05 : 0.18);
+    this.fade(this.nitro.gain, on ? 1 : 0, on ? 0.05 : 0.18);
     this.glide(this.nitro.filter.frequency, on ? 2300 : 700, on ? 0.5 : 0.2);
     if (on && !this.nitroOn) {
-      this.burst({ from: 7000, to: 2500, time: 0.55, gain: 0.5, q: 0.7 });
+      this.shot('blow-off', { gain: 0.5, rate: 0.6 });
       this.tone(95, 42, 0.5, 0.5);
     }
-    if (!on && this.nitroOn) this.burst({ from: 3800, to: 900, time: 0.4, gain: 0.16, q: 0.8 });
+    if (!on && this.nitroOn) this.shot('blow-off', { gain: 0.3 });
     this.nitroOn = on;
   }
 
   private crash(force: number): void {
-    const f = 0.35 + 0.65 * limit(force);
-    this.tone(120, 38, 0.28, 0.9 * f);
-    this.burst({ from: 1600, to: 220, time: 0.3, gain: 0.95 * f, q: 0.5 });
-    for (const metal of [730, 1270, 2140]) { // bodywork rings in notes that do not match
-      this.burst({ from: metal * (0.92 + Math.random() * 0.16), time: 0.3, gain: 1.6 * f * f, q: 28 });
-    }
+    const f = limit(force), rate = 0.92 + Math.random() * 0.16;
+    this.shot('crash-thud', { gain: 0.35 + 0.5 * f, rate });
+    if (f > 0.75) this.shot('crash-glass', { gain: 0.75 * f, rate });
+    if (f > 0.45) this.shot('crash-heavy', { gain: 0.9 * f, rate });
+    else this.shot('crash-light', { gain: 0.25 + 0.8 * f, rate });
   }
 
   /** The air wrench: a fast rattle, one burst per bolt. */
@@ -412,7 +460,7 @@ export class Sound {
     const { music, effects } = this.volumes;
     this.fade(this.effects, effects, 0.03);
     this.fade(this.world, this.paused ? 0 : 1, 0.04);
-    this.fade(this.music, music * (this.paused ? 0.5 : this.racing ? 0.9 : 1.3), 0.15);
+    this.fade(this.music, music * (this.paused ? 0.5 : this.racing ? 1.2 : 1.3), 0.15);
     this.glide(this.musicTone.frequency, this.paused ? 520 : 20000, 0.12); // muffled, as if from another room
     if (!music) this.player.pause();
     else if (this.player.src && this.player.paused) void this.player.play().catch(() => undefined);
@@ -421,24 +469,12 @@ export class Sound {
   // ---- building blocks ----
 
   private silence(): void {
-    for (const { gain } of [this.wind, this.road, this.skid, this.skidHigh, this.nitro, ...this.bots, this.engine]) {
+    for (const { gain } of [this.wind, this.road, this.sea, this.skid, this.skidHigh, this.nitro, ...this.bots, this.engine]) {
       gain.gain.cancelScheduledValues(0);
       this.fade(gain, 0, 0.25);
     }
     this.fade(this.engine.whistleGain, 0, 0.1);
-  }
-
-  /** Waves come and go: a very slow oscillator moves the volume of the sea. */
-  private swell(): void {
-    const c = this.context!, slow = c.createOscillator(), depth = c.createGain();
-    const wave = this.volume(this.sea.gain, 0.8);
-    this.sea.filter.disconnect();
-    this.sea.filter.connect(wave);
-    slow.frequency.value = 0.13;
-    depth.gain.value = 0.6;
-    slow.connect(depth).connect(wave.gain);
-    slow.start();
-    this.sea.gain.gain.value = 0.05;
+    this.yieldToSea(0);
   }
 
   private makeBuffer(seconds: number, wave: (t: number) => number): AudioBuffer {
@@ -472,9 +508,35 @@ export class Sound {
     return source;
   }
 
-  private layer(type: BiquadFilterType, frequency: number, q: number): Layer {
-    const gain = this.volume(this.world, 0), filter = this.filter(gain, type, frequency, q);
-    this.loop(this.noise).connect(filter);
+  /** A recording that repeats without a seam, or nothing while it has not arrived. */
+  private loopSample(name: string, seconds: number): AudioBufferSourceNode | undefined {
+    const buffer = this.samples.get(name);
+    if (!buffer) return undefined;
+    const source = this.context!.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    source.loopStart = PAD;
+    source.loopEnd = PAD + seconds;
+    source.start(0, PAD + Math.random() * seconds);
+    return source;
+  }
+
+  /** A recording that plays once. */
+  private shot(name: string, { gain = 1, rate = 1, wait = 0, into = this.world }: { gain?: number; rate?: number; wait?: number; into?: AudioNode }): void {
+    const buffer = this.samples.get(name);
+    if (!buffer) return;
+    const source = this.context!.createBufferSource(), volume = this.volume(into, gain);
+    source.buffer = buffer;
+    source.playbackRate.value = rate;
+    source.connect(volume);
+    source.onended = () => volume.disconnect();
+    source.start(this.context!.currentTime + wait);
+  }
+
+  /** "noise" = made in code; otherwise a recording is connected later. */
+  private layer(type: BiquadFilterType, frequency: number, q: number, noise = true, into: AudioNode = this.world): Layer {
+    const gain = this.volume(into, 0), filter = this.filter(gain, type, frequency, q);
+    if (noise) this.loop(this.noise).connect(filter);
     return { gain, filter };
   }
 

@@ -8,7 +8,8 @@ import java.util.Map;
 public final class Queues {
     private Queues() { }
 
-    public static final String SERVER = "localhost";
+    /** The environment variable RABBITMQ_HOST changes it, with no need to compile again. */
+    public static final String SERVER = System.getenv().getOrDefault("RABBITMQ_HOST", "localhost");
     public static final String REQUESTS = "race.pits";
     public static final String DONE_QUEUE = "race.pits.done";
     public static final String DEAD = "race.pits.dead";

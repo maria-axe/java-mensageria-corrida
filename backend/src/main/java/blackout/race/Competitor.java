@@ -5,11 +5,12 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /** A car in the race. Only one thread moves it; the others read the snapshot. */
 final class Competitor {
+    private static final double WORN_TYRE = 0.55;
+
     private final int number;
     private final Car car;
     private final AtomicReference<Snapshot> snapshot = new AtomicReference<>();
     private int finishOrder;
-    private static final double WORN_TYRE = 0.55;
     private int lapsSeen, requests;
     private boolean wantsPit, inPit;
     private String request;
@@ -93,6 +94,7 @@ final class Competitor {
     private void publish() {
         snapshot.set(new Snapshot(number, car.x(), car.y(), car.angle(), car.speed(),
                 car.laps(), car.travelledDistance(), finishOrder, car.wear(), inPit, wantsPit,
-                car.slip(), car.drifting(), car.nitro(), car.nitroOn(), car.impact()));
+                car.slip(), car.drifting(), car.nitro(), car.nitroOn(), car.impact(),
+                car.hits(), car.hitAngle(), car.hitForce()));
     }
 }

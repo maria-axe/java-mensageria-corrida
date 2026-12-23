@@ -135,7 +135,6 @@ export class App implements OnDestroy {
     clearTimeout(this.songTimer);
     this.songTimer = window.setTimeout(() => this.song.set(null), 5000);
   });
-  private shore = 0;
   readonly volumes = VOLUMES;
   readonly musicVolume = signal(Number(localStorage.getItem('music') ?? 2) % VOLUMES.length);
   readonly effectsVolume = signal(Number(localStorage.getItem('effects') ?? 3) % VOLUMES.length);
@@ -183,8 +182,8 @@ export class App implements OnDestroy {
       await this.scene.prepare();
       this.city = measures;
       this.races.set(measures.races.map(({ name, width, line }) => ({ name, wide: width > measures.asphaltWidth, ...line[0], points: line.map((p) => `${p.x},${p.y}`).join(' ') })));
-      this.streets.set([...measures.streets, ...measures.ramps].map((s) => `M${s.x1} ${s.y1}L${s.x2} ${s.y2}`).join(''));
-      this.shore = Math.max(...measures.streets.map((s) => s.y2));
+      this.streets.set([...measures.streets, ...measures.ramps].map((s) => `M${s.x1} ${s.y1}L${s.x2} ${s.y2}`).join('')
+        + measures.beach.entrances.map((x) => `M${x} ${this.shoreOf(measures)}V${measures.beach.y1}`).join(''));
       await this.firstDraw();
     } catch {
       this.notice.set('Server is down. Start the back end and reload the page.');
@@ -275,8 +274,8 @@ export class App implements OnDestroy {
       this.gear.set(me.speed < -0.1 ? 'R' : kmh === 0 ? 'N' : String(gear));
       this.rpm.set(Math.round(rpm));
       if (this.messages % 2 === 0) {
-        const nearSea = Math.max(0, 1 - (this.shore - me.y) / 1200); // the beach is at the bottom of the map
-        this.sound.update(state.cars, state.traffic, this.controls.accelerate, state.countdown, state.over, nearSea);
+        const toWater = this.city!.beach.y2 - me.y; // the beach is at the bottom of the map
+        this.sound.update(state.cars, state.traffic, this.controls.accelerate, state.countdown, state.over, toWater);
       }
       this.nitro.set(Math.round(me.nitro * 100));
       this.nitroOn.set(me.nitroOn);
@@ -292,6 +291,10 @@ export class App implements OnDestroy {
         this.podium.set(this.placements(state));
       }
     };
+  }
+
+  private shoreOf(m: Measures): number {
+    return Math.max(...m.streets.map((s) => s.y2));
   }
 
   /** The server moved the car: into a race or back to the city. */

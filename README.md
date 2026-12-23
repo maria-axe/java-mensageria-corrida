@@ -6,9 +6,10 @@ that happens in a race becomes messages that other programs read and handle.
 
 ![Car selection menu](docs/img/menu.png)
 ![Free roam, with a race point ahead](docs/img/city.png)
-![Expressway north of the city, with green signs and screens](docs/img/expressway.png)
+![Driving on the beach, by the water](docs/img/beach.png)
+![Raised expressway between towers, with Japanese signs and neon](docs/img/expressway.png)
 ![Tunnel on the expressway](docs/img/tunnel.png)
-![City traffic at the start of the Uptown Circuit](docs/img/traffic.png)
+![City traffic on the beach avenue](docs/img/traffic.png)
 ![City map with the route to a race](docs/img/map.png)
 ![Night race through streets inspired by Rio](docs/img/race.png)
 ![Handbrake drift](docs/img/drift.png)
@@ -18,10 +19,11 @@ that happens in a race becomes messages that other programs read and handle.
 
 | Part | What it does | Concept |
 |---|---|---|
-| Open city | free roam, race points on the street and on the map, a route to follow | queue of orders, one owner thread |
+| Open city | free roam, a beach to drive on, race points on the street and on the map, a route to follow | queue of orders, one owner thread |
 | Traffic | 240 cars, taxis, buses and police patrols that obey traffic lights and give way, plus 60 vehicles on the expressway | one thread moving many simple things |
-| Races | Shore Circuit (the whole beach avenue), Uptown Circuit and Neon Expressway (six lanes, one way, with a tunnel): 10 bots, 3 laps, collisions, podium | threads, immutable state |
-| Sound | engines, nitro, tyres, collisions and sea made in code; five rock songs | Web Audio API |
+| Races | Shore Circuit (the whole beach avenue), Uptown Circuit and Neon Expressway (six lanes raised on pillars, one way, in the mood of Tokyo): 10 bots, 3 laps, collisions, podium | threads, immutable state |
+| Graphics | worn asphalt, brick, concrete and rock from photos; car paint with metal flakes; dents, cracked glass and broken pieces after a crash; big waves that break, leave a lace of foam and run up the sand; soft reflections and film look | shaders: small programs that run on the graphics card |
+| Sound | engines, tyres, collisions and sea from real recordings; each wave is heard when it breaks; five rock songs, which go quiet by the water so the sea takes over | Web Audio API |
 | Pause | freezes every bot and the race clock | `volatile` flag shared by threads |
 | Telemetry | every car reports its position and speed | in-memory queue, Kafka |
 | Standings | rebuilds the result by reading the history | replay |
@@ -71,10 +73,14 @@ Use one terminal per step, starting from the project folder.
 
 Open **http://localhost:4200**.
 
+Kafka or RabbitMQ on another machine? Set the environment variables `KAFKA_SERVER` (default
+`localhost:9092`) and `RABBITMQ_HOST` (default `localhost`) for the back end and the other programs.
+
 ## Playing
 
 1. Choose a car and press Enter: you are in the city, free to go anywhere. There is traffic:
    it stops behind you, honks if you block the way, and gets pushed if you hit it.
+   Blue **Beach access** signs on the shore avenue show the four ways down to the sand.
 2. Look for the beams of light, or press **M** and click a race to see the way there.
 3. Inside the ring, press Enter to race. Light arrows show each turn. No street is
    closed: the traffic keeps to the other streets, and if you leave the route, a red mark on
@@ -96,7 +102,7 @@ Open **http://localhost:4200**.
 | B | call a pit stop, in a race (stop when you complete the lap) |
 
 **Graphics levels**, in the menu or while paused: *High* (best looking, 60 fps),
-*Light* (lighter, 60 fps) and *Saver* (30 fps, for a computer that runs hot).
+*Light* (no reflections, soft shadows or speed blur, 60 fps) and *Saver* (30 fps, for a computer that runs hot).
 
 **Sound** starts after the first click or key, because browsers do not allow it before.
 Music and effects have separate volumes, in the menu or while paused.
@@ -143,7 +149,9 @@ Ctrl+C in each terminal, then `docker compose stop`.
 Nine cars are original designs, made in code and inspired by the style of classics; the
 project is not affiliated with any car maker. The Ember GT and the wheels of every car
 come from the "Car Concept" model (Khronos Group and authors, CC BY 4.0), modified. The
-ground textures come from Poly Haven (CC0). The songs are by Zander Noriega
+photos of ground, walls, rock and trees, and the night photo that lights the cars, come from
+Poly Haven (CC0). The car sounds are public domain
+recordings (CC0), mostly from Freesound. The songs are by Zander Noriega
 (CC BY 3.0) and Marcelo Fernandez (CC BY 4.0). Details in
 [`frontend/public/CREDITS.md`](frontend/public/CREDITS.md).
 

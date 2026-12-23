@@ -4,7 +4,7 @@ import { Lamppost, groundLight } from './lights';
 import { weathered, wornPaint } from './surfaces';
 import { CREST, DECK, FOOT, heightAt } from './elevation';
 
-// The expressway north of the city, in the mood of a Tokyo night: a road on pillars that winds between
+// The expressway north of the city, as if it left Rio for the suburbs: a road on pillars that winds between
 // glass towers, with noise barriers, green signs, a covered stretch, viaducts overhead and a red tower.
 
 export interface Way { points: THREE.Vector2[]; half: number }
@@ -16,8 +16,18 @@ export const TOWER = new THREE.Vector2(-1650, -4480);
 /** Roads that pass over the expressway. Nobody drives there: they are scenery. */
 export const VIADUCTS = [{ x: 0, z: -4150, width: 7800, depth: 116 }, { x: 300, z: -5600, width: 116, depth: 2800 }];
 const UPPER = DECK + 96;
-const SCREENS = [['カフカコーラ', '#ff2d55'], ['らあめん 24H', '#ffb020'], ['ラビット航空', '#35d0ff'], ['カラオケ館', '#ff5ae0'],
-  ['スパーク電機', '#8dff5a'], ['ACK ホテル', '#7aa2ff'], ['寿司スレッド', '#ff7a3d'], ['東京 NIGHT', '#5affd2']];
+// made-up advertisers, all from Rio
+const SCREENS = [['MATE NA PRAIA', '#ff2d55'], ['PASTEL DA FEIRA', '#ffb020'], ['BONDE DE SANTA', '#35d0ff'], ['SAMBA NA LAPA', '#ff5ae0'],
+  ['AÇAÍ CARIOCA', '#8dff5a'], ['HOTEL ARPOADOR', '#7aa2ff'], ['BISCOITO DE PRAIA', '#ff7a3d'], ['RIO À NOITE', '#5affd2']];
+
+/** What a sign says. "road" is the number of the highway; "sight" is for places to visit, on brown as in Brazil. */
+interface Destination { name: string; km: number; road?: string; sight?: boolean }
+const DESTINATIONS: Destination[][] = [
+  [{ name: 'Av. Brasil', km: 2, road: 'BR 101' }, { name: 'Linha Vermelha', km: 3, road: 'RJ 071' }, { name: 'Maracanã', km: 5, sight: true }],
+  [{ name: 'Centro', km: 4 }, { name: 'Ponte Rio-Niterói', km: 6, road: 'BR 101' }, { name: 'Pão de Açúcar', km: 9, sight: true }],
+  [{ name: 'Aeroporto Galeão', km: 8, road: 'RJ 071' }, { name: 'Petrópolis', km: 60, road: 'BR 040' }, { name: 'São Paulo', km: 420, road: 'BR 116' }],
+  [{ name: 'Lagoa', km: 7 }, { name: 'Copacabana', km: 10 }, { name: 'Cristo Redentor', km: 11, sight: true }],
+  [{ name: 'Barra da Tijuca', km: 18 }, { name: 'Linha Amarela', km: 6 }, { name: 'Jardim Botânico', km: 9, sight: true }]];
 
 /** "mouths" are the x of the streets that arrive from the city. Returns the lamps. */
 export function createExpressway(world: THREE.Scene, way: Way, mouths: number[], streetWidth: number): Lamppost[] {
@@ -164,38 +174,46 @@ function tunnel(scene: THREE.Object3D, spots: Spot[], half: number, beside: (s: 
   repeatPieces(scene, new THREE.BoxGeometry(1, 1, 1), bright(4.5, 0xff9a3c), strips);
 }
 
-/** Green signs that cover the whole road, on the straights. */
+/** One of the three boards of a sign, as on Brazilian roads. */
+function panel(c: CanvasRenderingContext2D, x: number, { name, km, road, sight }: Destination): void {
+  c.fillStyle = '#07090a';
+  c.fillRect(x, 0, 512, 256);
+  c.fillStyle = sight ? '#6b3a1c' : '#0a6b3c';
+  c.fillRect(x + 8, 8, 496, 240);
+  c.strokeStyle = c.fillStyle = '#f2f5f0';
+  c.lineWidth = 7;
+  c.strokeRect(x + 20, 20, 472, 216);
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.font = 'bold 74px sans-serif';
+  c.fillText(name, x + 256, 84, 440);
+  c.font = 'bold 56px sans-serif';
+  c.fillText(`↑ ${km} km`, x + (road ? 344 : 256), 176);
+  if (!road) return;
+  // the white shield with the number of the highway
+  c.beginPath();
+  c.moveTo(x + 52, 132);
+  c.lineTo(x + 188, 132);
+  c.lineTo(x + 188, 184);
+  c.quadraticCurveTo(x + 180, 210, x + 120, 226);
+  c.quadraticCurveTo(x + 60, 210, x + 52, 184);
+  c.fill();
+  c.fillStyle = '#101010';
+  const [letters, number] = road.split(' ');
+  c.font = 'bold 28px sans-serif';
+  c.fillText(letters, x + 120, 150);
+  c.font = 'bold 46px sans-serif';
+  c.fillText(number, x + 120, 188);
+}
+
+/** Signs that cover the whole road, on the straights. */
 function signs(scene: THREE.Object3D, spots: Spot[], half: number, iron: THREE.Material, skip: (s: Spot) => boolean): void {
-  const texts = [['新宿 Shinjuku', '渋谷 Shibuya', '銀座 Ginza'], ['湾岸 Bayshore', '上野 Ueno', '品川 Shinagawa'], ['空港 Airport', '池袋 Ikebukuro', '横浜 Yokohama'], ['銀座 Ginza', '湾岸 Bayshore', '新宿 Shinjuku']];
   let which = 0, last = -Infinity;
   for (const s of spots) {
     if (s.along < 500 || s.along - last < 900 || skip(s)) continue;
     last = s.along;
-    const names = texts[which % texts.length], number = 'C' + (which++ % 4 + 1);
-    const map = texture(1536, 256, (c) => names.forEach((name, i) => {
-      const x = i * 512;
-      c.fillStyle = '#07090a';
-      c.fillRect(x, 0, 512, 256);
-      c.fillStyle = '#0a6b3c';
-      c.fillRect(x + 8, 8, 496, 240);
-      c.strokeStyle = c.fillStyle = '#f2f5f0';
-      c.lineWidth = 7;
-      c.strokeRect(x + 20, 20, 472, 216);
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      const [japanese, english] = name.split(' ');
-      c.font = '700 96px Signs, sans-serif';
-      c.fillText(japanese, x + 290, 84);
-      c.font = 'bold 44px sans-serif';
-      c.fillText(english, x + 290, 158);
-      c.fillText(`↑ ${(i + 1) * 2} km`, x + 290, 206);
-      c.fillStyle = '#1f6fd0'; // the number of the route
-      c.fillRect(x + 40, 84, 104, 84);
-      c.strokeRect(x + 40, 84, 104, 84);
-      c.fillStyle = '#fff';
-      c.font = 'bold 60px sans-serif';
-      c.fillText(number, x + 92, 130);
-    }));
+    const places = DESTINATIONS[which++ % DESTINATIONS.length];
+    const map = texture(1536, 256, (c) => places.forEach((place, i) => panel(c, i * 512, place)));
     map.anisotropy = 8;
     const width = half * 1.7, board = new THREE.Mesh(new THREE.PlaneGeometry(width, width / 6),
       new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 0.75, roughness: 0.6 }));
@@ -254,14 +272,17 @@ function screens(scene: THREE.Object3D, spots: Spot[], half: number, iron: THREE
       c.fillStyle = '#fff';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      c.font = '700 80px Signs, sans-serif';
-      c.fillText(text, 256, 132, 470);
+      c.fillStyle = 'rgba(6, 6, 14, .72)'; // a dark band: the glow of the screen would swallow the letters
+      c.fillRect(0, 66, 512, 128);
+      c.fillStyle = '#e6e6e6';
+      c.font = 'bold 64px sans-serif';
+      c.fillText(text, 256, 132, 460);
       c.strokeStyle = color;
       c.lineWidth = 12;
       c.strokeRect(6, 6, 500, 244);
     });
     const front = new THREE.MeshBasicMaterial({ map }), back = new THREE.MeshBasicMaterial({ color: 0x101216 });
-    front.color.setScalar(1.25);
+    front.color.setScalar(0.95);
     const mesh = new THREE.PlaneGeometry(92, 46).translate(0, 0, 2.1);
     repeatPieces(scene, mesh, front, places[which]);
     repeatPieces(scene, new THREE.BoxGeometry(94, 48, 4), back, places[which]);

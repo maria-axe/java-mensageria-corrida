@@ -1,62 +1,35 @@
 import * as THREE from 'three';
 import { usedRoad, weathered, wornPaint } from './surfaces';
-import type { Measures } from './scene';
+import type { Measures, Prop } from './scene';
 import { TrafficLights } from './traffic-lights';
 import type { Corner } from './traffic-lights';
-import { Piece, distance, photo, repeatPieces, seededRandom, texture } from './shapes';
+import { Piece, distance, photo, repeatPieces, texture } from './shapes';
 import { groundLight } from './lights';
 import { FOOT, heightAt } from './elevation';
 
 // The streets of the open city, as the server sends them. The races use the wider avenues.
 // Nothing is ever closed: the outer streets go around the city.
 
-export const CURB = 54; // where lampposts and bollards stand, from the asphalt
+export const CURB = 54; // where lampposts and trees stand, from the asphalt
 
 /** A ramp leaves the city and ends in the middle of the expressway. */
 interface Street { vertical: boolean; at: number; from: number; until: number; ramp: boolean }
 export interface ParkingSpot { x: number; z: number; spin: number; color: number }
 
 export class Streets {
-  readonly parkingSpots: ParkingSpot[] = [];
-  /** Police cars watching a corner. */
-  readonly patrols: ParkingSpot[] = [];
   lights!: TrafficLights;
   private readonly streets: Street[];
   private readonly crossings: { x: number; z: number; heading: number }[] = [];
 
   private readonly width: number;
-  private readonly parked: number; // from the middle of the street to a parked car: half on the sidewalk, out of the way
 
-  constructor(private readonly routes: THREE.Vector2[][], private readonly half: number, private readonly beach: number, m: Measures) {
+  constructor(private readonly routes: THREE.Vector2[][], private readonly half: number, m: Measures,
+              private readonly posts: (Prop & { z: number })[]) {
     this.width = m.streetWidth;
-    this.parked = m.streetWidth / 2 + 4;
     const x = (v: number) => v - m.width / 2, z = (v: number) => v - m.height / 2;
     this.streets = [...m.streets, ...m.ramps].map((s, i) => ({ ramp: i >= m.streets.length, ...(s.x1 === s.x2
       ? { vertical: true, at: x(s.x1), from: z(s.y1), until: z(s.y2) }
       : { vertical: false, at: z(s.y1), from: x(s.x1), until: x(s.x2) }) }));
-  }
-
-  /** Both sides of each side street, away from the avenues and from the corners. */
-  lamppostSpots(): { x: number; z: number; spin: number }[] {
-    const spots: { x: number; z: number; spin: number }[] = [];
-    for (const r of this.streets) {
-      let side = 1;
-      for (let s = r.ramp ? FOOT : r.from + 120; s < r.until - 60; s += 170) {
-        side = -side;
-        const d = (this.width / 2 + 13) * side;
-        const p = r.vertical ? new THREE.Vector2(r.at + d, s) : new THREE.Vector2(s, r.at + d);
-        if (distance(p, this.routes) < this.half + CURB + 20 || this.crosses(p, r)) continue;
-        spots.push({ x: p.x, z: p.y, spin: r.vertical ? (side > 0 ? Math.PI : 0) : (side > 0 ? Math.PI / 2 : -Math.PI / 2) });
-      }
-    }
-    return spots;
-  }
-
-  /** Does a rectangle aligned with the streets fit here without invading any of them? */
-  isFree(x: number, z: number, halfWidth: number, halfDepth: number): boolean {
-    return this.streets.every((r) => r.vertical
-      ? Math.abs(x - r.at) > this.width / 2 + 22 + halfWidth || z - halfDepth > r.until + this.width / 2 || z + halfDepth < r.from - this.width / 2
-      : Math.abs(z - r.at) > this.width / 2 + 22 + halfDepth || x - halfWidth > r.until + this.width / 2 || x + halfWidth < r.from - this.width / 2);
   }
 
   onSideStreet(x: number, z: number, slack = 0): boolean {
@@ -68,7 +41,6 @@ export class Streets {
 
   build(scene: THREE.Scene): void {
     const stripes: Piece[] = [], yellowLines: Piece[] = [], curbs: Piece[] = [];
-    let n = 0;
     for (const r of this.streets) {
       const mat = photo('asphalt', 0xffffff, r.vertical ? 1 : (r.until - r.from) / 160, r.vertical ? (r.until - r.from) / 160 : 1, 1.7);
       mat.color.setScalar(2.2);
@@ -101,20 +73,14 @@ export class Streets {
           inside = !inside;
           const outward = inside ? -1 : 1;
           this.crosswalk(p, r.vertical, spin, outward, stripes);
-          if (seededRandom(++n) < 0.16) this.patrols.push({ ...beside(s + outward * 45, this.parked), spin, color: 0xffffff });
         }
       });
       for (let s = r.from; s <= r.until; s += 30) {
-        n++;
         const p = at(s), distant = distance(p, this.routes);
         if (distant < limit + 40 || r.ramp && s < FOOT) continue;
         yellowLines.push({ x: p.x, y: -0.15, z: p.y, spin, scale: new THREE.Vector3(16, 1, 1.6) });
         if (this.crosses(p, r)) continue;
-        for (const side of [-1, 1]) curbs.push({ ...beside(s, side * (this.width / 2 + 1.5)), y: 0, spin: -spin, scale: new THREE.Vector3(30.5, 1.2, 3) });
-        if (seededRandom(n) > 0.3 || r.ramp) continue;
-        const side = seededRandom(n + 0.5) < 0.5 ? -this.parked : this.parked;
-        this.parkingSpots.push({ ...beside(s, side), spin: spin + (side > 0 ? Math.PI : 0),
-          color: [0x8d9096, 0x1c1e22, 0xb8b2a6, 0x5d1f1f, 0x26384f, 0xc9ccd0][n % 6] });
+        for (const side of [-1, 1]) curbs.push({ ...beside(s, side * (this.width / 2 + 1.5)), y: -0.35, spin: -spin, scale: new THREE.Vector3(30.5, 1.2, 3) });
       }
     }
     this.paintRoute(stripes, yellowLines);
@@ -126,7 +92,7 @@ export class Streets {
     repeatPieces(scene, plane, wornPaint(new THREE.MeshStandardMaterial({ color: 0xd69a1c, roughness: 0.7, envMapIntensity: 0.3 })), yellowLines);
     repeatPieces(scene, new THREE.BoxGeometry(1, 1, 1), weathered(new THREE.MeshStandardMaterial({ color: 0x8e8c86, roughness: 0.85 }), 'concrete'), curbs);
 
-    this.lights = new TrafficLights(scene, this.corners(), this.beach);
+    this.lights = new TrafficLights(scene, this.corners(), this.posts.filter((p) => p.kind === 'LIGHT'));
     this.roadSigns(scene);
   }
 
@@ -188,15 +154,10 @@ export class Streets {
       for (const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
         const x = v.at - dx * 200, z = h.at - dz * 200; // where the vehicles come from
         if (dx ? x < h.from || x > h.until : z < v.from || z > v.until) continue;
-        corners.push({ crossing: row * vertical.length + column, x: v.at, z: h.at, dx, dz,
-          avenue: distance({ x, y: z }, this.routes) < 60, across: this.onAvenue(v.at + dz * 200, h.at + dx * 200) || this.onAvenue(v.at - dz * 200, h.at - dx * 200) });
+        corners.push({ crossing: row * vertical.length + column, x: v.at, z: h.at, dx, dz, avenue: distance({ x, y: z }, this.routes) < 60 });
       }
     }));
     return corners;
-  }
-
-  private onAvenue(x: number, z: number): boolean {
-    return distance({ x, y: z }, this.routes) < 60;
   }
 
   /** Crosswalks and stop lines where two side streets meet, far from the avenues. */
@@ -213,13 +174,11 @@ export class Streets {
 
   /** Hanging green signs, in the middle of the blocks. */
   private roadSigns(scene: THREE.Scene): void {
-    const texts = [['Centro', 'Lagoa'], ['Beach', 'Lookout'], ['Tunnel', 'Centro'], ['Shore', 'Port'], ['Lookout', 'Lagoa'], ['Beach', 'Centro']];
+    const texts = [['Copacabana', 'Lagoa'], ['Ipanema', 'Arpoador'], ['Botafogo', 'Túnel Novo'], ['Centro', 'Lapa'], ['Leblon', 'Gávea'], ['Flamengo', 'Urca']];
+    const posts = this.posts.filter((p) => p.kind === 'SIGN'); // two for each sign
     let which = 0;
-    for (const points of this.routes) points.forEach((p, i) => {
-      const stretch = points[(i + 1) % points.length].clone().sub(p);
-      if (stretch.length() < 480) return;
-      const heading = Math.atan2(stretch.y, stretch.x), c = Math.cos(heading), s = Math.sin(heading);
-      const d = stretch.length() * 0.5 + 175, x = p.x + c * d, z = p.y + s * d;
+    for (let i = 0; i < posts.length; i += 2) {
+      const [a, b] = [posts[i], posts[i + 1]], x = (a.x + b.x) / 2, z = (a.z + b.z) / 2;
       const [front, side] = texts[which++ % texts.length];
       const map = texture(1024, 200, (k) => {
         k.fillStyle = '#0c5a34';
@@ -230,8 +189,8 @@ export class Streets {
         k.strokeRect(524, 12, 488, 176);
         k.font = 'bold 82px sans-serif';
         k.textBaseline = 'middle';
-        k.fillText('↑ ' + front, 40, 104);
-        k.fillText(side + ' →', 556, 104);
+        k.fillText('↑ ' + front, 40, 104, 432);
+        k.fillText(side + ' →', 556, 104, 424);
       });
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(136, 26.5), new THREE.MeshStandardMaterial({
         map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 0.5, roughness: 0.6 }));
@@ -248,8 +207,8 @@ export class Streets {
         group.add(lamppost);
       }
       group.position.set(x, 0, z);
-      group.rotation.y = Math.atan2(-c, -s); // facing oncoming traffic
+      group.rotation.y = Math.atan2(-Math.cos(a.spin), -Math.sin(a.spin)); // facing oncoming traffic
       scene.add(group);
-    });
+    }
   }
 }

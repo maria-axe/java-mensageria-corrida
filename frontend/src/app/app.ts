@@ -182,8 +182,7 @@ export class App implements OnDestroy {
       await this.scene.prepare();
       this.city = measures;
       this.races.set(measures.races.map(({ name, width, line }) => ({ name, wide: width > measures.asphaltWidth, ...line[0], points: line.map((p) => `${p.x},${p.y}`).join(' ') })));
-      this.streets.set([...measures.streets, ...measures.ramps].map((s) => `M${s.x1} ${s.y1}L${s.x2} ${s.y2}`).join('')
-        + measures.beach.entrances.map((x) => `M${x} ${this.shoreOf(measures)}V${measures.beach.y1}`).join(''));
+      this.streets.set([...measures.streets, ...measures.ramps].map((s) => `M${s.x1} ${s.y1}L${s.x2} ${s.y2}`).join(''));
       await this.firstDraw();
     } catch {
       this.notice.set('Server is down. Start the back end and reload the page.');
@@ -291,10 +290,6 @@ export class App implements OnDestroy {
         this.podium.set(this.placements(state));
       }
     };
-  }
-
-  private shoreOf(m: Measures): number {
-    return Math.max(...m.streets.map((s) => s.y2));
   }
 
   /** The server moved the car: into a race or back to the city. */

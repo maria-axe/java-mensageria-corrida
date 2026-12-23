@@ -79,6 +79,10 @@ final class Competitor {
         if (hit != null) other.shove(hit);
     }
 
+    void collide(Furniture furniture) {
+        furniture.touch(car);
+    }
+
     /** Moves one step. Returns true if it has just won the race. */
     boolean advance(Controls controls, int totalLaps, AtomicInteger finishCount) {
         car.refresh(controls);

@@ -56,7 +56,7 @@ A `Session` holds one player's game. The network thread only leaves orders in a 
 clock thread takes them and is the only one that changes the session, so there is no lock.
 The server checks the distance to the race point: the browser cannot start a race from afar.
 
-`Car` drives on a `Ground`: a `Track` (one race, with laps) or the `City` (every street). Only
+`Car` drives on a `Ground`: a `Track` (one race, with laps) or the `City` (all the open ground, minus what `CityPlan` builds on it). Only
 races publish telemetry, and each event says which track it belongs to, because the Referee
 needs it. Old events have no track field and count as the first track.
 

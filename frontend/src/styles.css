@@ -1,5 +1,4 @@
 @font-face { font-family: Wide; src: url('/fonts/encode-sans-expanded-600.woff2') format('woff2'); font-weight: 600; }
 @font-face { font-family: Wide; src: url('/fonts/encode-sans-expanded-800.woff2') format('woff2'); font-weight: 800; }
-@font-face { font-family: Signs; src: url('/fonts/noto-sans-jp-signs.woff2') format('woff2'); font-weight: 700; }
 @font-face { font-family: Brand; src: url('/fonts/anton-400.woff2') format('woff2'); }
 body { margin: 0; overflow: hidden; background: #060605; }

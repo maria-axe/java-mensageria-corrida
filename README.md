@@ -1,13 +1,13 @@
 # Blackout Horizon
 
 An open-world 3D street racing game in the browser, built to **study concurrency, Kafka and RabbitMQ**.
-You drive freely around the city, find a race point and race against 10 bots. Everything
-that happens in a race becomes messages that other programs read and handle.
+You drive freely around the city, find a race point and race against 10 bots. During a
+race, each car's telemetry and pit stops become messages that other programs read and handle.
 
 ![Car selection menu](docs/img/menu.png)
 ![Free roam, with a race point ahead](docs/img/city.png)
 ![Driving on the beach, by the water](docs/img/beach.png)
-![Raised expressway between towers, with Japanese signs and neon](docs/img/expressway.png)
+![Raised expressway between towers, with road signs of Rio and neon](docs/img/expressway.png)
 ![Tunnel on the expressway](docs/img/tunnel.png)
 ![City traffic on the beach avenue](docs/img/traffic.png)
 ![City map with the route to a race](docs/img/map.png)
@@ -19,10 +19,10 @@ that happens in a race becomes messages that other programs read and handle.
 
 | Part | What it does | Concept |
 |---|---|---|
-| Open city | free roam, a beach to drive on, race points on the street and on the map, a route to follow | queue of orders, one owner thread |
+| Open city | free roam on streets, sidewalks and the whole beach, lampposts that fall when hit, race points on the street and on the map, a route to follow | queue of orders, one owner thread |
 | Traffic | 240 cars, taxis, buses and police patrols that obey traffic lights and give way, plus 60 vehicles on the expressway | one thread moving many simple things |
-| Races | Shore Circuit (the whole beach avenue), Uptown Circuit and Neon Expressway (six lanes raised on pillars, one way, in the mood of Tokyo): 10 bots, 3 laps, collisions, podium | threads, immutable state |
-| Graphics | worn asphalt, brick, concrete and rock from photos; car paint with metal flakes; dents, cracked glass and broken pieces after a crash; big waves that break, leave a lace of foam and run up the sand; soft reflections and film look | shaders: small programs that run on the graphics card |
+| Races | Shore Circuit (the whole beach avenue), Uptown Circuit and Neon Expressway (six lanes raised on pillars, one way, with the road signs of Rio): 10 bots, 3 laps, collisions, podium | threads, immutable state |
+| Graphics | worn asphalt, brick, concrete and rock from photos; car paint with metal flakes; dents, cracked glass and broken pieces after a crash; big waves that rise, curl over and fall into rolling white water with spray, leave a lace of foam and run up the sand; soft reflections and film look | shaders: small programs that run on the graphics card |
 | Sound | engines, tyres, collisions and sea from real recordings; each wave is heard when it breaks; five rock songs, which go quiet by the water so the sea takes over | Web Audio API |
 | Pause | freezes every bot and the race clock | `volatile` flag shared by threads |
 | Telemetry | every car reports its position and speed | in-memory queue, Kafka |
@@ -80,7 +80,8 @@ Kafka or RabbitMQ on another machine? Set the environment variables `KAFKA_SERVE
 
 1. Choose a car and press Enter: you are in the city, free to go anywhere. There is traffic:
    it stops behind you, honks if you block the way, and gets pushed if you hit it.
-   Blue **Beach access** signs on the shore avenue show the four ways down to the sand.
+   Only what is built stops you: drive on the sidewalks, between the buildings, or cross to the
+   beach anywhere. Trees hold, but lampposts fall when you hit them.
 2. Look for the beams of light, or press **M** and click a race to see the way there.
 3. Inside the ring, press Enter to race. Light arrows show each turn. No street is
    closed: the traffic keeps to the other streets, and if you leave the route, a red mark on

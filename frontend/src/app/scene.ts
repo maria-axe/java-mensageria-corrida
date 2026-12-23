@@ -21,7 +21,17 @@ export interface Measures {
   streets: { x1: number; y1: number; x2: number; y2: number }[];
   ramps: { x1: number; y1: number; x2: number; y2: number }[]; // from the city up to the expressway
   races: { name: string; width: number; line: { x: number; y: number }[] }[];
-  beach: { x1: number; y1: number; x2: number; y2: number; entrances: number[]; entranceWidth: number };
+  beach: { x1: number; y1: number; x2: number; y2: number };
+  buildings: Building[]; props: Prop[];
+}
+
+/** What stands in the city, as the server decided it (CityPlan.java). */
+export interface Building {
+  x: number; y: number; spin: number; poles: number; rows: number; floors: number;
+  seed: number; shops: boolean; front: number; dice: number;
+}
+export interface Prop {
+  id: number; kind: 'LAMPPOST' | 'TREE' | 'PALM' | 'LIGHT' | 'SIGN' | 'PARKED' | 'PATROL'; x: number; y: number; spin: number; size: number; color: number;
 }
 
 export interface Snapshot {
@@ -36,6 +46,7 @@ export interface Snapshot {
 export interface RaceState {
   stage: number; race: number; near: number; countdown: number; raceLaps: number; over: boolean; cars: Snapshot[];
   traffic: Passing[]; lights: string;
+  fallen: { id: number; angle: number }[]; // lampposts on the ground, and which way they fell
   back: { x: number; y: number } | null; // where to return to the route of the race
 }
 
@@ -78,7 +89,7 @@ export class Scene3D {
 
   /** Loads the cars before showing anything. */
   static async create(canvas: HTMLCanvasElement, measures: Measures): Promise<Scene3D> {
-    await document.fonts.load('700 50px Signs', 'カ').catch(() => []); // the signs are drawn with it
+    await document.fonts.load('50px Brand', 'AÇÃ').catch(() => []); // the signs are drawn with it
     const scene = new Scene3D(canvas, measures, await new HDRLoader().loadAsync('textures/night-city.hdr'));
     scene.models = await loadModels();
     scene.showParked = parkCars(scene.scene, scene.models, scene.scenery.parkingSpots);
@@ -131,7 +142,7 @@ export class Scene3D {
     this.scene.add(this.moon, this.moon.target);
     this.scenery = createScenery(this.scene, measures);
     this.markers = createMarkers(this.scene, measures);
-    this.nearbyLights = new NearbyLights(this.scene, this.scenery.lampposts);
+    this.nearbyLights = new NearbyLights(this.scene, this.scenery.lamps, () => this.scenery.lampposts.down);
     this.createSky(night);
     // the glow rising from the city
     this.scene.add(new THREE.HemisphereLight(0x5b6c9c, 0xff9c55, 0.55), this.headlight, this.headlight.target);
@@ -239,6 +250,7 @@ export class Scene3D {
     this.film.show(this.lite ? 0 : Math.max(0, Math.min(1, Math.abs(me.speed) / 11 - 0.35)) + (me.nitroOn ? 0.35 : 0), nowMs);
     this.scenery.animate(nowMs);
     this.scenery.lights.show(state.lights, nowMs);
+    this.scenery.lampposts.show(state.fallen, seconds);
     this.drawTraffic(state.traffic, nowMs);
     this.markers.animate(nowMs);
     this.composer.render();

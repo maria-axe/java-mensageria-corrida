@@ -6,7 +6,7 @@
 > Angular with Three.js. Each bot car runs in its own thread. Telemetry goes through an
 > in-memory queue to Kafka, where two readers use it in different ways. A pit stop is a
 > task in RabbitMQ, served by several consumers, with redelivery and a dead letter
-> queue. I measured where the version without a queue fails before adding each tool.
+> queue. I measured where the version without a queue fails before adding the queue and Kafka.
 
 ## Architecture
 ```mermaid
@@ -92,6 +92,12 @@ Talking about them shows that you understand the project.
 
 - **RabbitMQ without publisher confirms:** a request or reply can be lost without the
   sender knowing.
+- **A redelivery counts as a failed attempt:** `Mechanics` uses RabbitMQ's redelivered flag to
+  know if a request was already tried. If a mechanic crashes halfway, the next one gets no
+  second try: a single failure sends the request to the dead letter queue.
+- **The screen does not use the Standings program:** the positions on screen come from the
+  race, in memory. The program shows that the same result can be rebuilt from Kafka.
+- **Failures in the pit are simulated:** a random chance, 20% by default.
 - **A single back end:** pit replies go to one queue; with two instances, one could
   consume the other's reply.
 - **State in memory:** restarting the server loses the race.

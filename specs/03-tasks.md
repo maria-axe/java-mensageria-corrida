@@ -53,4 +53,8 @@ history.
   Check: look at pictures of the same wave before and after, and measure both volumes on the way to the water.
 - [x] Back end tidied up: shared pieces made by Spring, errors logged, bad orders ignored. Check: tests, and
   send nonsense to the WebSocket.
+- [x] Open sidewalks and beach, with the city plan on the server (C12, C15). Check: tests with cars driven
+  at random, and drive over the sidewalks and onto the sand in the real game.
+- [x] Waves that curl over and fall (C17). Check: pictures of six moments of the same wave, and 60 frames per second.
+- [x] Every sign about Rio (C18). Check: pictures of the expressway, the avenues and the shops.
 - [x] Night city streets instead of the track, and car selection (C1, C7, C8).

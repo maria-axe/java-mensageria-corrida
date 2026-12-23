@@ -254,13 +254,16 @@ the race stop? What does `/api/telemetry` count?
 | Part | What it does |
 |---|---|
 | `Track.SHORE`, `Track.UPTOWN`, `Track.EXPRESSWAY` | corners of each route; the first two follow the city blocks |
-| `expressway.ts` | pillars, walls, tunnel, viaducts, Japanese signs, screens and the tower of the expressway |
+| `expressway.ts` | pillars, walls, tunnel, viaducts, the road signs of Rio, screens and the tower of the expressway |
 | `elevation.ts` | how high the road is at each point; only the drawing uses it, the server is flat |
-| `Car.holdAtBarrier` | the server lets you climb the avenue sidewalks, but not go past them |
-| `streets.ts` | street grid, lanes, traffic lights, signs and parked cars |
-| `city.ts` | buildings with lit windows, shops, signs and lampposts |
+| `CityPlan` | what stands in the city: the server decides it once, for the collisions and for the drawing |
+| `Car.holdAtBarrier` | keeps the nose, the middle and the tail of the car out of the walls |
+| `Furniture` | what can be hit on the sidewalks, and which lampposts are on the ground |
+| `streets.ts` | street grid, lanes, traffic lights and signs |
+| `city.ts` | buildings with lit windows, shops and signs |
+| `lampposts.ts` | the lampposts, and how they fall |
 | `damage.ts` | dents, scratches and cracked glass |
-| `waves.ts` | the waves and their foam |
+| `waves.ts` | the waves, their foam and the spray |
 | `scenery.ts`, `statue.ts` | sidewalk, beach, sea, hills and the statue |
 | `surfaces.ts` | makes surfaces look real: photos on walls and roads, rock and forest on hills, car paint, carbon fibre and tyres |
 | `cinema.ts` | works on the finished picture: soft reflections, corner shadows, haze, speed blur and film grain |
@@ -284,9 +287,28 @@ asphalt is rough, so now the reflection is weak and blurred.
 the hill had become irregular. Now each house takes a real point of the hill as its place, only
 where the ground is not too steep, and the light is on the wall of the house.
 
-**The beach:** `City.BEACH` is a few rectangles: the sand and its four entrances, each one a little
-over the avenue and over the sand. A car may be anywhere inside one of them, so there is no gap
-to get stuck in. The slope down to the water exists only on the screen (`elevation.ts`).
+**The open world:** before, the server had a list of where a car *could* go (streets and four entrances to
+the beach) and everything else was a wall. Now it is the opposite: all the ground is open, and the list has
+what stops a car. For that the server must know where each building is. They used to be placed by the
+browser, which only draws, so the lot moved to Java (`CityPlan`), and `/api/city` sends the result.
+There is one list, so what you see and what you hit cannot disagree.
+
+- **Spatial grid:** there are almost a thousand buildings and as many posts, trees and parked cars. Comparing
+  the car with all of them, 60 times a second for each player, would be a waste. The city is cut into squares, a `Map` says
+  what each one holds, and the car only asks about its own square.
+- **Pushing out:** when a point of the car is inside a wall, it goes to the closest point outside. In a corner,
+  leaving one wall may mean entering another, so it tries four times; if nothing works, the car goes back to the
+  last place where it fitted.
+- **Each player has their own lampposts on the ground** (`Furniture`), and the plan, shared by every thread, never
+  changes after it is made. The `Snapshot` sends the whole list of fallen posts, so losing a message does no harm.
+- The slope down to the water exists only on the screen (`elevation.ts`).
+
+**Problem found:** once the posts became solid, a test showed that some traffic lights had always stood on the
+asphalt, where an avenue bends. As a drawing nobody noticed; now cars would crash into them in a race. The
+server moves them to the side until they are off the road.
+
+**To try:** in `CityTest`, `aCarNeverGetsStuckInTheCity` drives 60 cars at random. Change the four attempts of
+`holdAtBarrier` to one. Does it still pass?
 
 **Damage:** the server only says three things in each `Snapshot`: how many hard hits the car took, which
 side the last one came from and how strong it was. A counter is safer than a "crashed now" flag: if the
@@ -299,6 +321,13 @@ an extra number beside its position (an *instanced attribute*).
 **Waves:** `waves.ts` has one formula that gives the height of the sea for a place and a moment. The
 vertex shader uses it for the shape and the fragment shader, which colours each dot, asks it again to
 know where the foam goes. The sound reads the same clock, so a wave is heard when it breaks.
+
+**How a wave breaks:** a real wave falls because, in shallow water, its foot slows down and its top does not. A
+height for each place cannot show that: the top has to be *ahead* of the foot, with air below. So the formula
+moves each point forward as well as up. It counts how far the wave has travelled since it began to break:
+first the crest leans, then the lip is thrown forward and falls, and then it becomes a roll of white water that
+loses strength up to the sand. The break starts at one place and runs along the crest, as on a real beach.
+The spray is 16,000 dots moved by the graphics card, from the clock alone: nothing is stored about each drop.
 
 **The surface of the water** comes from two pictures that repeat without a seam. `water-relief` holds the
 slope of small ripples: thousands of little waves added up with an FFT (*fast Fourier transform*), as film

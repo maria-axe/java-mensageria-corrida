@@ -1,15 +1,14 @@
 import * as THREE from 'three';
 import { Piece, distance, repeatPieces, seededRandom, texture } from './shapes';
-import { Lamppost, groundLight } from './lights';
-import { CURB, Streets } from './streets';
-import { TOWER, VIADUCTS, Way } from './expressway';
+import { groundLight } from './lights';
+import type { Building } from './scene';
+import type { Way } from './expressway';
 import { DECK } from './elevation';
 import { weathered } from './surfaces';
 
-// Buildings, shops, signs and lampposts. One metre is 8 units.
+// Buildings, shops and signs. One metre is 8 units.
 
 const WINDOW = 28, FLOOR = 24, TILE = 16; // each facade picture has 16 by 16 windows
-const FRONTAGE = 64; // minimum distance between the asphalt and a building
 
 /** Merges many boxes into a single mesh, with windows always the same size. */
 class Blocks {
@@ -205,11 +204,11 @@ function windowRelief(kind: number): THREE.Texture[] {
   });
 }
 
-// made-up names, with inside jokes about the project's tools
-const SHOPS = ['SPARK BAKERY', 'KAFKA CAFE', 'RABBIT BAR', 'PHARMACY', 'TROPICAL JUICE', 'LOG NEWSSTAND', 'THREAD PIZZA', 'MINI MARKET'];
-const SIGNS = ['HOTEL', 'KAFKA', 'BAR', 'RABBIT', 'CINEMA', 'JAVA', 'SAMBA', 'SPARK'];
-// ramen, karaoke, Kafka, izakaya, sushi, hotel, rabbit, pharmacy, cinema, thread, sake, message
-const JAPANESE = ['らあめん', 'カラオケ', 'カフカ', '居酒屋', '寿司', 'ホテル', 'ラビット', '薬局', '映画館', 'スレッド', '酒場', '伝言'];
+// made-up names, with the neighbourhoods of Rio
+const SHOPS = ['PADARIA IPANEMA', 'CAFÉ DA LAPA', 'BAR DO LEME', 'FARMÁCIA URCA', 'SUCOS ARPOADOR', 'BANCA DE JORNAL', 'PIZZA DA GÁVEA', 'MERCADO TIJUCA'];
+const SIGNS = ['HOTEL', 'LAPA', 'BAR', 'CARIOCA', 'CINEMA', 'PRAIA', 'SAMBA', 'CHOPP'];
+/** On the towers beside the expressway. */
+const TOWER_SIGNS = ['PASTEL', 'KARAOKÊ', 'MADUREIRA', 'BOTECO', 'AÇAÍ', 'HOTEL', 'MARACANÃ', 'FARMÁCIA', 'CINEMA', 'GAFIEIRA', 'CHOPP', 'FEIJOADA'];
 const NEON = ['#ff4d6d', '#5ae6ff', '#ffc13d', '#8dff7a', '#ff7ae0', '#ff8a3d', '#7aa2ff', '#5ae6c8'];
 
 /** Shops with goods on the shelves; one of them has already closed. */
@@ -273,7 +272,7 @@ function groundFloor(): THREE.MeshStandardMaterial {
       c.font = 'bold 25px sans-serif';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      c.fillText(name, x + 128, 34);
+      c.fillText(name, x + 128, 34, 232);
     });
   };
   const [map, emissiveMap] = [false, true].map((lit) => {
@@ -285,27 +284,27 @@ function groundFloor(): THREE.MeshStandardMaterial {
   return weathered(new THREE.MeshStandardMaterial({ map, emissiveMap, emissive: 0xffffff, emissiveIntensity: 1.1, roughness: 0.7, envMapIntensity: 0.3 }), 'plaster', { size: 60 });
 }
 
-export function createCity(scene: THREE.Scene, routes: THREE.Vector2[][], half: number, beach: number, streets: Streets, way: Way): void {
+/** Draws the buildings where the server put them. */
+export function createCity(scene: THREE.Scene, buildings: (Building & { z: number })[], way: Way): void {
   const facades = [0, 1, 2, 3].map(() => new Blocks(WINDOW * TILE, FLOOR * TILE));
   const shops = new Blocks(112 * SHOPS.length, 39);
   const slabs = new Blocks(1, 1);
   const trim = new Blocks(1, 1), tanks: Piece[] = [], antennas: Piece[] = [], machines: Piece[] = [];
-  const occupied: { x: number; z: number; ex: number; ez: number }[] = [];
   const neons: { x: number; z: number; spin: number; y: number; which: number }[] = [];
   const tones = [0xffffff, 0xf0dcc4, 0xd9e2ea, 0xe8c9b0, 0xcfd6c8].map((c) => new THREE.Color(c));
 
   // the district of the expressway: a red light on each tall roof, and signs on the side that faces the road
-  const beacons: Piece[] = [], blades: Piece[][] = JAPANESE.map(() => []), boards: Piece[][] = JAPANESE.map(() => []);
+  const beacons: Piece[] = [], blades: Piece[][] = TOWER_SIGNS.map(() => []), boards: Piece[][] = TOWER_SIGNS.map(() => []);
   const dress = (x: number, z: number, ex: number, ez: number, topY: number, toWay: number, seed: number) => {
     if (topY > 400) for (const s of [-1, 1]) beacons.push({ x: x + s * (ex - 3), y: topY + 3, z: z + s * (ez - 3) });
     if (toWay > way.half + 190) return;
     const [ox, oz] = [[1, 0], [-1, 0], [0, 1], [0, -1]].reduce((a, b) =>
       distance({ x: x + b[0] * 60, y: z + b[1] * 60 }, [way.points]) < distance({ x: x + a[0] * 60, y: z + a[1] * 60 }, [way.points]) ? b : a);
-    const wide = ox ? ez : ex, which = Math.floor(seededRandom(seed * 311) * JAPANESE.length);
+    const wide = ox ? ez : ex, which = Math.floor(seededRandom(seed * 311) * TOWER_SIGNS.length);
     const at = (out: number, along: number, y: number) => ({ x: x + ox * (ex + out) + oz * along, y, z: z + oz * (ez + out) + ox * along });
     for (const side of [-1, 1]) {
       const y = DECK + 62 + seededRandom(seed * 77 + side) * 90;
-      if (y + 60 < topY) blades[(which + side + JAPANESE.length) % JAPANESE.length].push({ ...at(13, side * (wide - 6), y), spin: Math.atan2(-oz, ox) });
+      if (y + 60 < topY) blades[(which + side + TOWER_SIGNS.length) % TOWER_SIGNS.length].push({ ...at(13, side * (wide - 6), y), spin: Math.atan2(-oz, ox) });
     }
     if (seededRandom(seed * 991) < 0.55 && topY > DECK + 190) boards[which].push({ ...at(2, 0, DECK + 150 + seededRandom(seed * 13) * 30), spin: Math.atan2(ox, oz) });
   };
@@ -337,80 +336,27 @@ export function createCity(scene: THREE.Scene, routes: THREE.Vector2[][], half: 
     }
   };
 
-  const build = (x: number, z: number, spin: number, poles: number, rows: number,
-                     floors: number, seed: number, onRoad: boolean): boolean => {
-    const l = poles * WINDOW, f = rows * WINDOW, r = Math.hypot(l, f) / 2;
-    if (z + f / 2 > beach - 150) return false;
-    const sideways = Math.abs(Math.sin(spin)) > 0.5; // width and depth swap axes
-    if (!streets.isFree(x, z, (sideways ? f : l) / 2, (sideways ? l : f) / 2)) return false;
-    const center = new THREE.Vector2(x, z);
-    const toWay = distance(center, [way.points]), tokyo = z < -3150;
-    if (toWay < way.half + r + 26 || center.distanceTo(TOWER) < 330) return false;
-    if (VIADUCTS.some((v) => Math.abs(x - v.x) < v.width / 2 + r + 8 && Math.abs(z - v.z) < v.depth / 2 + r + 8)) return false;
-    const distant = distance(center, routes);
-    if (distant < half + FRONTAGE) return false;
-    if (distant < half + FRONTAGE + r) {
-      const c = Math.cos(spin), s = Math.sin(spin);
-      for (const a of [-l / 2, 0, l / 2]) for (const b of [-f / 2, f / 2]) {
-        if (distance(new THREE.Vector2(x + a * c + b * s, z - a * s + b * c), routes) < half + FRONTAGE - 4) return false;
-      }
-    }
-    const ex = (sideways ? f : l) / 2, ez = (sideways ? l : f) / 2;
-    if (occupied.some((o) => Math.abs(o.x - x) < o.ex + ex + 1 && Math.abs(o.z - z) < o.ez + ez + 1)) return false;
-    // at the end of the straight everything is low, so the hill with the statue shows
-    if (x > 1250 && z > 0) floors = Math.min(floors, 3);
-    occupied.push({ x, z, ex, ez });
+  for (const { x, z, spin, poles, rows, floors, seed, shops: onRoad, front, dice: n } of buildings) {
+    const l = poles * WINDOW, f = rows * WINDOW, sideways = Math.abs(Math.sin(spin)) > 0.5; // width and depth swap axes
+    const ex = (sideways ? f : l) / 2, ez = (sideways ? l : f) / 2, uptown = z < -3150;
     const tone = tones[Math.floor(seed * tones.length)], base = onRoad ? 36 : 0, topY = base + floors * FLOOR;
-    const kind = tokyo ? (seed * 97) % 1 < 0.7 ? 3 : 1 : Math.floor(seed * 97) % 3;
+    const kind = uptown ? (seed * 97) % 1 < 0.7 ? 3 : 1 : Math.floor(seed * 97) % 3;
     facades[kind].box(x, z, spin, l, f, base, topY, tone, seededRandom(seed * 50));
     decorate(x, z, spin, l, f, base, topY, kind, tone, seed, onRoad);
     if (onRoad) shops.box(x, z, spin, l + 3, f + 3, -3, 36, tones[0], Math.floor(seed * 8) / 8);
     slabs.box(x, z, spin, l, f, 0, topY, tones[0], 0, true);
-    if (tokyo) dress(x, z, ex, ez, topY, toWay, seed);
+    if (uptown) dress(x, z, ex, ez, topY, distance({ x, y: z }, [way.points]), seed);
     if (floors > 5) { // machine room on the roof
       slabs.box(x, z, spin, l * 0.4, f * 0.4, topY, topY + 22, tones[0], 0);
       slabs.box(x, z, spin, l * 0.4, f * 0.4, topY, topY + 22, tones[0], 0, true);
     }
-    return true;
-  };
-
-  // first row: facing the street, with shops below
-  let n = 0;
-  for (const points of routes) points.forEach((p, i) => {
-    const stretch = points[(i + 1) % points.length].clone().sub(p);
-    const length = stretch.length();
-    const angle = Math.atan2(stretch.y, stretch.x);
-    if (length < 200) return; // on the corners the buildings come from the filling below
-    for (let s = -300; s < length + 300; s += 8) {
-      for (const side of [-1, 1]) {
-        n++;
-        const poles = seededRandom(n) < 0.45 ? 4 : 8, rows = 4; // multiples of one shop
-        const d = half + FRONTAGE + (rows * WINDOW) / 2 + 2;
-        const x = p.x + Math.cos(angle) * s - Math.sin(angle) * d * side;
-        const z = p.y + Math.sin(angle) * s + Math.cos(angle) * d * side;
-        const floors = 4 + Math.floor(Math.pow(seededRandom(n + 0.2), 1.5) * 10);
-        if (!build(x, z, -angle, poles, rows, floors, seededRandom(n + 0.8), true)) continue;
-        const curbOffset = d - (rows * WINDOW) / 2;
-        groundLight.paint(x + Math.sin(angle) * (d - curbOffset + 25) * side, z - Math.cos(angle) * (d - curbOffset + 25) * side,
-          110, seededRandom(n) < 0.6 ? 0xffc070 : 0x9fc4ff, 0.28);
-        if (seededRandom(n + 0.6) < 0.5) {
-          neons.push({ x: x + Math.sin(angle) * (d - curbOffset + 12) * side, z: z - Math.cos(angle) * (d - curbOffset + 14) * side,
-            spin: Math.atan2(-Math.cos(angle), -Math.sin(angle)), y: 88 + seededRandom(n + 0.4) * 30, which: n % SIGNS.length });
-        }
-      }
-    }
-  });
-
-  // the rest of the district: large buildings first, then smaller ones in the gaps
-  for (const [poles, rows, step, shop] of [[8, 4, 60, 1], [4, 4, 40, 1], [4, 4, 90, 0]] as const) {
-    for (let x = -3900; x <= 3900; x += step) {
-      for (let z = -5700; z < beach; z += step) {
-        n++;
-        const near = Math.abs(x) < 3100 && z > -5200;
-        if (!shop === near) continue;
-        const floors = 4 + Math.floor(Math.pow(seededRandom(n + 0.2), 2) * 13) + (z < -3150 ? 7 + Math.floor(seededRandom(n + 0.4) * 12) : z < -1300 ? 4 : 0);
-        build(x, z, seededRandom(n) < 0.5 ? 0 : Math.PI / 2, poles, rows, floors, seededRandom(n + 0.8), !!shop);
-      }
+    if (!front) continue;
+    // facing an avenue: light from the shop windows on the sidewalk, and perhaps a neon sign
+    const angle = -spin, towards = (d: number) => ({ x: x + Math.sin(angle) * d * front, z: z - Math.cos(angle) * d * front });
+    const pool = towards(f / 2 + 25), sign = towards(f / 2 + 12);
+    groundLight.paint(pool.x, pool.z, 110, seededRandom(n) < 0.6 ? 0xffc070 : 0x9fc4ff, 0.28);
+    if (seededRandom(n + 0.6) < 0.5) {
+      neons.push({ ...sign, spin: Math.atan2(-Math.cos(angle), -Math.sin(angle)), y: 88 + seededRandom(n + 0.4) * 30, which: n % SIGNS.length });
     }
   }
 
@@ -423,15 +369,15 @@ export function createCity(scene: THREE.Scene, routes: THREE.Vector2[][], half: 
   repeatPieces(scene, new THREE.CylinderGeometry(0.35, 0.5, 1, 5), metal, antennas);
   repeatPieces(scene, new THREE.BoxGeometry(1, 1, 1), metal, machines);
   signs(scene, neons);
-  japaneseSigns(scene, blades, boards);
+  towerSigns(scene, blades, boards);
   const red = new THREE.MeshBasicMaterial({ color: 0xff1a10 });
   red.color.multiplyScalar(5);
   repeatPieces(scene, new THREE.BoxGeometry(4, 4, 4), red, beacons);
 }
 
 /** Tall signs that stick out of the buildings, and wide ones flat on the walls. */
-function japaneseSigns(scene: THREE.Scene, blades: Piece[][], boards: Piece[][]): void {
-  JAPANESE.forEach((text, which) => {
+function towerSigns(scene: THREE.Scene, blades: Piece[][], boards: Piece[][]): void {
+  TOWER_SIGNS.forEach((text, which) => {
     const letters = [...text], tint = NEON[which % NEON.length], solid = which % 3 === 0;
     const draw = (width: number, height: number, place: (i: number) => [number, number], size: number) => texture(width, height, (c) => {
       c.fillStyle = solid ? tint : '#0b0a12';
@@ -439,21 +385,20 @@ function japaneseSigns(scene: THREE.Scene, blades: Piece[][], boards: Piece[][])
       c.strokeStyle = c.fillStyle = solid ? '#fff' : tint;
       c.lineWidth = 7;
       c.strokeRect(8, 8, width - 16, height - 16);
-      c.font = `700 ${size}px Signs, sans-serif`;
+      c.font = `${size}px Brand, sans-serif`;
       c.textAlign = 'center';
       c.textBaseline = 'middle';
       letters.forEach((letter, i) => c.fillText(letter, ...place(i)));
     });
-    // written from top to bottom, the long vowel mark also stands up
-    const blade = draw(128, letters.length * 108 + 40, (i) => [64, 74 + i * 108], 92);
-    const board = draw(letters.length * 150 + 60, 210, (i) => [105 + i * 150, 110], 136);
+    const blade = draw(128, letters.length * 72 + 40, (i) => [64, 58 + i * 72], 62);
+    const board = draw(letters.length * 84 + 60, 210, (i) => [72 + i * 84, 110], 136);
     const lit = (map: THREE.Texture, strength: number) => {
       const mat = new THREE.MeshBasicMaterial({ map });
       mat.color.setScalar(strength);
       return mat;
     };
-    repeatPieces(scene, new THREE.BoxGeometry(24, (letters.length * 108 + 40) * 0.1875, 4), lit(blade, solid ? 1 : 1.7), blades[which]);
-    repeatPieces(scene, new THREE.PlaneGeometry((letters.length * 150 + 60) * 0.17, 36), lit(board, solid ? 1 : 1.7), boards[which]);
+    repeatPieces(scene, new THREE.BoxGeometry(24, (letters.length * 72 + 40) * 0.1875, 4), lit(blade, solid ? 1 : 1.7), blades[which]);
+    repeatPieces(scene, new THREE.PlaneGeometry((letters.length * 84 + 60) * 0.17, 36), lit(board, solid ? 1 : 1.7), boards[which]);
   });
 }
 
@@ -478,44 +423,4 @@ function signs(scene: THREE.Scene, neons: { x: number; z: number; spin: number; 
     repeatPieces(scene, new THREE.BoxGeometry(96 / 5, h, 3), mat,
       neons.filter((l) => l.which === which).map((l) => ({ x: l.x, y: l.y + h / 2 - 30, z: l.z, spin: l.spin })));
   });
-}
-
-/** Lampposts on the edge of the sidewalk, with the arm over the street. Returns where each lamp is. */
-export function createLampposts(scene: THREE.Scene, routes: THREE.Vector2[][], half: number, beach: number, streets: Streets, mouths: number[]): Lamppost[] {
-  const lampposts: Lamppost[] = [];
-  const poles: Piece[] = [], arms: Piece[] = [], lamps: Piece[] = [];
-  const put = (x: number, z: number, spin: number, arm: number, color: number, force = 0.8) => {
-    // the arm leaves the post in the direction of "spin"
-    const bx = x + Math.cos(spin) * arm, bz = z - Math.sin(spin) * arm;
-    poles.push({ x, y: 38, z });
-    arms.push({ x: (x + bx) / 2, y: 76, z: (z + bz) / 2, spin, scale: new THREE.Vector3(arm, 1, 1) });
-    lamps.push({ x: bx, y: 74.5, z: bz, spin, color });
-    lampposts.push({ x: bx, z: bz, color });
-    groundLight.paint(bx, bz, 215, color, force);
-  };
-  let foul = 60, side = 1;
-  for (const points of routes) points.forEach((p, i) => {
-    const stretch = points[(i + 1) % points.length].clone().sub(p);
-    const length = stretch.length(), angle = Math.atan2(stretch.y, stretch.x);
-    for (; foul < length; foul += 150) {
-      const d = half + CURB, c = Math.cos(angle), s = Math.sin(angle);
-      const x = p.x + c * foul - s * d * side, z = p.y + s * foul + c * d * side;
-      if (z > beach && mouths.some((m) => Math.abs(m - x) < 75)) { side = -side; continue; } // the way to the beach
-      if (distance({ x, y: z }, routes) > half + CURB - 3 && !streets.onSideStreet(x, z, 4)) {
-        put(x, z, Math.atan2(c * side, s * side), 62, seededRandom(i + foul) < 0.8 ? 0xffb765 : 0xe4ecff);
-      }
-      side = -side;
-    }
-    foul -= length;
-  });
-  for (const { x, z, spin } of streets.lamppostSpots()) put(x, z, spin, 40, seededRandom(x + z) < 0.8 ? 0xffb765 : 0xe4ecff, 0.7);
-  for (let x = -2700; x < 2700; x += 210) if (!mouths.some((m) => Math.abs(m - x) < 75)) put(x, beach + 122, -Math.PI / 2, 40, 0xeaf0ff, 0.8); // shore
-
-  const iron = new THREE.MeshStandardMaterial({ color: 0x4b5057, roughness: 0.5, metalness: 0.6 });
-  repeatPieces(scene, new THREE.CylinderGeometry(0.9, 1.5, 76, 8), iron, poles);
-  repeatPieces(scene, new THREE.BoxGeometry(1, 1.2, 1.2), iron, arms);
-  const lamp = new THREE.MeshBasicMaterial();
-  lamp.color.setScalar(7);
-  repeatPieces(scene, new THREE.BoxGeometry(9, 1.2, 3.4), lamp, lamps);
-  return lampposts;
 }

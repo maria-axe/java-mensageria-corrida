@@ -3,13 +3,13 @@ package blackout.race;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The open world: a grid of side streets, the wider avenues of two races and the expressway of the third. The beach is open too. */
+/** The open world: streets, sidewalks, the gaps between the buildings and the beach. Only what is built stops a car. */
 public final class City implements Ground {
     /** From one point to another, in a straight line. */
     public record Street(double x1, double y1, double x2, double y2) { }
 
     public static final double STREET_WIDTH = 180;
-    // the car stops at the curb, before the parked cars
+    // on a ramp, the car stops at the low wall
     private static final double STREET_LIMIT = STREET_WIDTH / 2 - 12;
 
     /** Where the streets are. Every vertical one crosses every horizontal one. */
@@ -19,19 +19,26 @@ public final class City implements Ground {
     /** The streets that lead up to the expressway. */
     private static final double[] RAMPS = {160, 1680, 3960};
 
-    /** The sand between the promenade and the sea, and where the cars can go down to it. */
-    public record Beach(double x1, double y1, double x2, double y2, List<Double> entrances, double entranceWidth) { }
+    /** The sand between the promenade and the sea. It is open along its whole length. */
+    public record Beach(double x1, double y1, double x2, double y2) { }
 
-    public static final Beach BEACH = new Beach(-560, 2440, 4680, 2700, List.of(-220.0, 1100.0, 2745.0, 4340.0), 120);
+    public static final Beach BEACH = new Beach(-560, 2440, 4680, 2700);
 
-    /** Where the middle of a car can be, on the beach: always inside one of these. */
+    /** How close the circles of a car get to a wall. */
+    static final double WALL_GAP = 11;
+
+    /** Open ground: a car may go anywhere inside one of these, except through what is built there. */
     private record Area(double x1, double y1, double x2, double y2) { }
 
-    private static final List<Area> SAND = sand();
+    private static final List<Area> OPEN = List.of(
+            new Area(-1500, -1700, 5300, BEACH.y1()),
+            // overlaps the promenade, so there is no gap; and the nose of the car may go past the edge of the water
+            new Area(BEACH.x1(), BEACH.y1() - 40, BEACH.x2(), BEACH.y2() + 9));
 
     public static final City RIO = new City();
 
     private final List<Street> streets = new ArrayList<>(), ramps = new ArrayList<>(), all = new ArrayList<>();
+    private final CityPlan plan;
 
     private City() {
         double left = VERTICAL[0], right = VERTICAL[VERTICAL.length - 1];
@@ -41,10 +48,20 @@ public final class City implements Ground {
         for (double x : RAMPS) ramps.add(new Street(x, Track.EXPRESSWAY.startLine().y(), x, top));
         all.addAll(streets);
         all.addAll(ramps);
+        plan = new CityPlan(streets, ramps);
     }
 
     public List<Street> streets() { return List.copyOf(streets); }
     public List<Street> ramps() { return List.copyOf(ramps); }
+
+    public List<CityPlan.Building> buildings() { return plan.buildings(); }
+    public List<CityPlan.Prop> props() { return plan.props(); }
+    List<CityPlan.Prop> propsNear(double x, double y) { return plan.propsNear(x, y); }
+
+    @Override
+    public boolean firm(double x, double y) {
+        return y < BEACH.y1();
+    }
 
     @Override
     public boolean onAsphalt(double x, double y) {
@@ -53,21 +70,26 @@ public final class City implements Ground {
         return false;
     }
 
-    /** Streets and avenues overlap: being inside one of them is enough. */
     @Override
     public Wall wall(double x, double y) {
+        Wall edge = edge(x, y);
+        return edge != null ? edge : building(x, y);
+    }
+
+    /** The end of the open ground. Its pieces overlap: being inside one of them is enough. */
+    private Wall edge(double x, double y) {
         Wall closest = null;
         double smallest = Double.MAX_VALUE;
-        for (Track t : Track.ALL) {
-            Wall wall = t.wall(x, y);
-            if (wall == null) return null;
-            double excess = Math.hypot(x - wall.x(), y - wall.y());
+        for (Area a : OPEN) {
+            double cx = closest(x, a.x1(), a.x2()), cy = closest(y, a.y1(), a.y2());
+            double excess = Math.hypot(x - cx, y - cy);
+            if (excess == 0) return null;
             if (excess < smallest) {
                 smallest = excess;
-                closest = wall;
+                closest = new Wall(cx, cy, (x - cx) / excess, (y - cy) / excess);
             }
         }
-        for (Street s : all) {
+        for (Street s : ramps) {
             double distance = distance(s, x, y), excess = distance - STREET_LIMIT;
             if (excess <= 0) return null;
             if (excess < smallest) {
@@ -77,25 +99,28 @@ public final class City implements Ground {
                 closest = new Wall(cx + nx * STREET_LIMIT, cy + ny * STREET_LIMIT, nx, ny);
             }
         }
-        for (Area a : SAND) {
-            double cx = closest(x, a.x1(), a.x2()), cy = closest(y, a.y1(), a.y2());
-            double excess = Math.hypot(x - cx, y - cy);
-            if (excess == 0) return null;
-            if (excess < smallest) {
-                smallest = excess;
-                closest = new Wall(cx, cy, (x - cx) / excess, (y - cy) / excess);
-            }
-        }
+        Wall wall = Track.EXPRESSWAY.wall(x, y); // the avenues are inside the open ground
+        if (wall == null || Math.hypot(x - wall.x(), y - wall.y()) < smallest) return wall;
         return closest;
     }
 
-    private static List<Area> sand() {
-        List<Area> areas = new ArrayList<>();
-        double side = BEACH.entranceWidth() / 2 - 12;
-        areas.add(new Area(BEACH.x1(), BEACH.y1() + 12, BEACH.x2(), BEACH.y2()));
-        // each entrance overlaps the avenue and the sand, so the car never meets a gap
-        for (double x : BEACH.entrances()) areas.add(new Area(x - side, BEACH.y1() - 140, x + side, BEACH.y1() + 20));
-        return List.copyOf(areas);
+    private Wall building(double x, double y) {
+        for (CityPlan.Building b : plan.buildingsNear(x, y)) {
+            double w = b.halfWidth(), d = b.halfDepth();
+            double cx = closest(x, b.x() - w, b.x() + w), cy = closest(y, b.y() - d, b.y() + d);
+            double away = Math.hypot(x - cx, y - cy);
+            if (away >= WALL_GAP - 1e-6) continue;
+            if (away > 0) {
+                double nx = (cx - x) / away, ny = (cy - y) / away;
+                return new Wall(cx - nx * WALL_GAP, cy - ny * WALL_GAP, nx, ny);
+            }
+            // already inside: out through the closest face
+            double sideX = Math.signum(x - b.x() + 1e-9), sideY = Math.signum(y - b.y() + 1e-9);
+            return w - Math.abs(x - b.x()) < d - Math.abs(y - b.y())
+                    ? new Wall(b.x() + sideX * (w + WALL_GAP), y, -sideX, 0)
+                    : new Wall(x, b.y() + sideY * (d + WALL_GAP), 0, -sideY);
+        }
+        return null;
     }
 
     private static double distance(Street s, double x, double y) {

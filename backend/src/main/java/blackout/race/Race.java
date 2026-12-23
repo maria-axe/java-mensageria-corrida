@@ -109,15 +109,16 @@ public class Race implements AutoCloseable {
 
     /** Always called by the same thread (the server clock). */
     public void movePlayer(Controls controls) {
-        movePlayer(controls, List.of());
+        movePlayer(controls, List.of(), new Furniture());
     }
 
-    void movePlayer(Controls controls, List<Vehicle> traffic) {
+    void movePlayer(Controls controls, List<Vehicle> traffic, Furniture furniture) {
         if (moving()) {
             Pit current = pit;
             if (current == null || !player.waitingForPit(current)) {
                 bump(player);
                 traffic.forEach(player::collide);
+                player.collide(furniture);
                 if (player.advance(controls, laps, finishCount)) over = true;
                 if (current != null) {
                     player.afterMoving(current, raceId, laps, controls.pit(), PIT_WAIT_MS);

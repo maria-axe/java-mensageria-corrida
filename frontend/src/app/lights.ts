@@ -39,6 +39,11 @@ class GroundLight {
     this.brush.fillRect(px - r, pz - r, r * 2, r * 2);
   }
 
+  /** Shader code: where in the picture is a point of the world. For grounds that a shader moves. */
+  place(point: string): string {
+    return `vec2(${point}.x / ${AREA.width.toFixed(1)} + 0.5, 0.5 - (${point}.z - (${AREA.z.toFixed(1)})) / ${AREA.height.toFixed(1)})`;
+  }
+
   /** Attaches the picture to a ground. Outside the area, the edge applies: dark. */
   apply(mesh: THREE.Mesh, strength = 4): void {
     mesh.updateMatrixWorld(true);
@@ -59,13 +64,15 @@ class GroundLight {
 
 export const groundLight = new GroundLight();
 
-export interface Lamppost { x: number; z: number; color: number }
+/** "id" is the number of the post on the server's list, when it can be knocked down. */
+export interface Lamppost { x: number; z: number; color: number; id?: number }
 
 /** A few real lights that follow the car, always on the closest lampposts. */
 export class NearbyLights {
   private readonly lights = Array.from({ length: 5 }, () => new THREE.PointLight(0xffffff, 0, 420, 1.3));
 
-  constructor(scene: THREE.Scene, private readonly lampposts: Lamppost[]) {
+  constructor(scene: THREE.Scene, private readonly lampposts: Lamppost[],
+              private readonly down: () => ReadonlySet<number>) {
     scene.add(...this.lights);
   }
 
@@ -79,7 +86,8 @@ export class NearbyLights {
   }
 
   follow(x: number, z: number, white = false): void {
-    const near = this.lampposts
+    const down = this.down(), near = this.lampposts
+      .filter(({ id }) => id === undefined || !down.has(id))
       .map((lamppost) => ({ lamppost, distant: Math.hypot(lamppost.x - x, lamppost.z - z) }))
       .sort((a, b) => a.distant - b.distant);
     this.lights.forEach((lamp, i) => {

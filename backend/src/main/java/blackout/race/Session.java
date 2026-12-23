@@ -20,16 +20,17 @@ public final class Session implements AutoCloseable {
     /**
      * What the browser needs to draw. "race" and "near" are positions in the list of tracks,
      * or -1. "stage" changes when the car is moved to another place at once. "back" is where
-     * the player must return to the route of the race, or null.
+     * the player must return to the route of the race, or null. "fallen" are the lampposts on the ground.
      */
     public record State(int stage, int race, int near, int countdown, int raceLaps, boolean over,
                         List<Snapshot> cars, List<Vehicle.View> traffic, String lights,
-                        Track.Point back) { }
+                        Track.Point back, List<Furniture.Fallen> fallen) { }
 
     private final Queue<String> orders = new ConcurrentLinkedQueue<>();
     private final Publisher publisher;
     private final Pit pit;
     private final Traffic traffic;
+    private final Furniture furniture = new Furniture();
     private Competitor roamer;
     private Race race; // null in free roam
     private int stage;
@@ -58,17 +59,18 @@ public final class Session implements AutoCloseable {
         if (race == null) {
             traffic.step(roamer.snapshot());
             traffic.vehicles().forEach(roamer::collide);
+            roamer.collide(furniture);
             roamer.advance(controls, Integer.MAX_VALUE, new AtomicInteger());
             Snapshot car = roamer.snapshot();
             return new State(stage, -1, near(car), 0, 0, false, List.of(car),
-                    traffic.near(car.x(), car.y()), traffic.lights(), null);
+                    traffic.near(car.x(), car.y()), traffic.lights(), null, furniture.fallen());
         }
         traffic.step(player());
-        race.movePlayer(controls, traffic.vehicles());
+        race.movePlayer(controls, traffic.vehicles(), furniture);
         boolean over = race.over(); // before the standings
         Snapshot car = player();
         return new State(stage, Track.ALL.indexOf(race.track()), -1, race.secondsToStart(), Race.LAPS,
-                over, race.standings(), traffic.near(car.x(), car.y()), traffic.lights(), race.back());
+                over, race.standings(), traffic.near(car.x(), car.y()), traffic.lights(), race.back(), furniture.fallen());
     }
 
     private Snapshot player() {

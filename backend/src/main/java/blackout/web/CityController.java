@@ -1,6 +1,7 @@
 package blackout.web;
 
 import blackout.race.City;
+import blackout.race.CityPlan;
 import blackout.race.Track;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -14,11 +15,12 @@ public class CityController {
 
     public record Layout(int width, int height, double asphaltWidth, double streetWidth,
                          List<City.Street> streets, List<City.Street> ramps, List<Circuit> races,
-                         City.Beach beach) { }
+                         City.Beach beach, List<CityPlan.Building> buildings, List<CityPlan.Prop> props) { }
 
     @GetMapping("/api/city")
     public Layout city() {
         return new Layout(Track.WIDTH, Track.HEIGHT, Track.ASPHALT_WIDTH, City.STREET_WIDTH, City.RIO.streets(), City.RIO.ramps(),
-                Track.ALL.stream().map(t -> new Circuit(t.name(), t.width(), t.line())).toList(), City.BEACH);
+                Track.ALL.stream().map(t -> new Circuit(t.name(), t.width(), t.line())).toList(), City.BEACH,
+                City.RIO.buildings(), City.RIO.props());
     }
 }

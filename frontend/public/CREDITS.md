@@ -5,7 +5,6 @@
 | `car/*.glb`, `textures/tyre-relief.webp`, `textures/tread-relief.webp` | [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept), Khronos Group and the authors listed on the page | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | `fonts/encode-sans-expanded` | Encode Sans Expanded, The Encode Project Authors | SIL OFL 1.1 |
 | `fonts/anton` | [Anton](https://github.com/googlefonts/AntonFont), The Anton Project Authors | SIL OFL 1.1 |
-| `fonts/noto-sans-jp-signs` (only the letters used on the signs) | [Noto Sans JP](https://fonts.google.com/noto/specimen/Noto+Sans+JP), Adobe | SIL OFL 1.1 |
 | `textures/asphalt`, `sand`, `hill` | [Poly Haven](https://polyhaven.com) | CC0 |
 | `textures/cracks`, `concrete`, `plaster`, `brick` | Poly Haven: [asphalt_02](https://polyhaven.com/a/asphalt_02), [concrete_layers_02](https://polyhaven.com/a/concrete_layers_02), [concrete_wall_006](https://polyhaven.com/a/concrete_wall_006), [red_brick_03](https://polyhaven.com/a/red_brick_03) | CC0 |
 | `textures/paving`, `palm`, `bark`, `rock` | Poly Haven: [pavement_04](https://polyhaven.com/a/pavement_04), [palm_tree_bark](https://polyhaven.com/a/palm_tree_bark), [bark_brown_02](https://polyhaven.com/a/bark_brown_02), [rock_face_03](https://polyhaven.com/a/rock_face_03) | CC0 |

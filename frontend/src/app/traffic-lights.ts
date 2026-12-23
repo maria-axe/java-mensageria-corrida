@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { Piece, repeatPieces } from './shapes';
+import type { Prop } from './scene';
 
-/** A street arriving at a crossing, heading (dx, dz). "across" = the street it meets is an avenue. */
-export interface Corner { crossing: number; x: number; z: number; dx: number; dz: number; avenue: boolean; across: boolean }
+/** A street arriving at a crossing, heading (dx, dz). */
+export interface Corner { crossing: number; x: number; z: number; dx: number; dz: number; avenue: boolean }
 
 const RED = 0xff0602, YELLOW = 0xffa012, GREEN = 0x18ff7a;
 
@@ -12,22 +13,23 @@ export class TrafficLights {
   private readonly owners: { corner: Corner; color: number; position: 0 | 1 | 2 }[] = [];
   private shown = '';
 
-  constructor(scene: THREE.Scene, corners: Corner[], beach: number) {
+  constructor(scene: THREE.Scene, corners: Corner[], posts: (Prop & { z: number })[]) {
     const poles: Piece[] = [], arms: Piece[] = [], boxes: Piece[] = [];
     const places: THREE.Matrix4[] = [];
     for (const corner of corners) {
-      const { x, z, dx, dz, avenue, across } = corner;
-      const ahead = across ? 130 : 98; // on the far side of the crossing
-      let side = avenue ? 160 : 100;
+      const { x, z, dx, dz, avenue } = corner, heading = Math.atan2(dz, dx);
+      const post = posts.find((p) => p.size === corner.crossing && Math.cos(p.spin - heading) > 0.9);
+      if (!post) continue;
+      // from the middle of the crossing to the post: how far ahead and how far to the side
+      const ahead = (post.x - x) * dx + (post.z - z) * dz, side = (post.z - z) * dx - (post.x - x) * dz;
       const at = (lateral: number, forward = ahead) => ({ x: x + dx * forward - dz * lateral, z: z + dz * forward + dx * lateral });
-      if (at(side).z > beach) side = -side; // on the shore, the posts stand on the city side
-      const inwards = -Math.sign(side), heading = Math.atan2(dz, dx), reach = avenue ? 126 : 62;
-      poles.push({ ...at(side), y: 29 });
-      arms.push({ ...at(side + inwards * reach / 2), y: 57, spin: -heading - Math.PI / 2, scale: new THREE.Vector3(reach, 1, 1) });
-      for (const l of avenue ? [76, 122] : [60]) {
-        boxes.push({ ...at(side + inwards * l), y: 52, spin: -heading });
+      const hand = Math.sign(side), tip = avenue ? 34 : 38; // the arm goes from the post to here
+      poles.push({ x: post.x, z: post.z, y: 29 });
+      arms.push({ ...at((side + hand * tip) / 2), y: 57, spin: -heading - Math.PI / 2, scale: new THREE.Vector3(Math.abs(side) - tip, 1, 1) });
+      for (const l of avenue ? [84, 38] : [40]) {
+        boxes.push({ ...at(hand * l), y: 52, spin: -heading });
         ([RED, YELLOW, GREEN] as const).forEach((color, k) => {
-          const p = at(side + inwards * l, ahead - 1.7);
+          const p = at(hand * l, ahead - 1.7);
           places.push(new THREE.Matrix4().makeRotationY(Math.atan2(-dx, -dz)).setPosition(p.x, 56.5 - k * 4.5, p.z));
           this.owners.push({ corner, color, position: k as 0 | 1 | 2 });
         });

@@ -35,6 +35,7 @@ public class Car {
     private double away;   // how far it has driven since it left the route
     private boolean offRoute;
     private int laps;
+    private double freeX, freeY, freeAngle; // the last place where it touched no wall
     private double wear;   // 0 = new tyre, 1 = worn out
 
     /** Grid spot: how far behind the line and how far from the middle of the track. */
@@ -50,6 +51,8 @@ public class Car {
         y = track.startLine().y() + lateral;
         progress = track.position(x, y).progress();
         travelledDistance = -delay;
+        freeX = x;
+        freeY = y;
     }
 
     /** Free roam: no laps and no tyre wear. */
@@ -59,6 +62,9 @@ public class Car {
         this.x = x;
         this.y = y;
         this.angle = angle;
+        freeX = x;
+        freeY = y;
+        freeAngle = angle;
     }
 
     public double x() { return x; }
@@ -153,7 +159,7 @@ public class Car {
     }
 
     public void refresh(Controls c) {
-        boolean asphalt = ground.onAsphalt(x, y);
+        boolean asphalt = ground.firm(x, y);
         int steering = (c.right() ? 1 : 0) - (c.left() ? 1 : 0);
         double forward = accelerate(c, asphalt, forward());
         double lateral = lateral();
@@ -225,14 +231,36 @@ public class Car {
         return asphalt ? GRIP - 0.12 * wear : 0.12;
     }
 
-    // There is a barrier on both sides. Scraping it costs little; hitting it head-on, a lot.
+    // Walls and barriers. The car is long, so its nose, its tail and its middle are checked. In a
+    // corner, getting away from one wall may push it into another: it tries a few times.
     private void holdAtBarrier() {
-        Ground.Wall wall = ground.wall(x, y);
-        if (wall == null) return;
-        double nx = wall.nx(), ny = wall.ny();
-        x = wall.x();
-        y = wall.y();
+        for (int attempt = 0; attempt < 4; attempt++) {
+            boolean free = true;
+            for (int end = 1; end >= -1; end--) {
+                double px = x + end * RADIUS * Math.cos(angle), py = y + end * RADIUS * Math.sin(angle);
+                Ground.Wall wall = ground.wall(px, py);
+                if (wall == null) continue;
+                free = false;
+                x += wall.x() - px;
+                y += wall.y() - py;
+                scrape(wall.nx(), wall.ny());
+            }
+            if (free) {
+                freeX = x;
+                freeY = y;
+                freeAngle = angle;
+                return;
+            }
+        }
+        // wedged: back to the last place where it fitted
+        x = freeX;
+        y = freeY;
+        angle = freeAngle;
+        vx = vy = spin = 0;
+    }
 
+    /** Something solid in the direction (nx, ny). Scraping it costs little; hitting it head-on, a lot. */
+    private void scrape(double nx, double ny) {
         double closing = vx * nx + vy * ny;
         if (closing <= 0) return;
         vx -= nx * closing * 1.3; // removes the part going into the barrier and bounces a little
@@ -241,11 +269,49 @@ public class Car {
         vy *= 0.985;
         impact = Math.max(impact, Math.min(1, closing / 4));
         feel(nx, ny, closing / 7);
-        // the nose slides towards the track, so the car does not get stuck
+        // the nose slides along it, so the car does not get stuck
         double outward = Math.cos(angle) * nx + Math.sin(angle) * ny;
         double flank = Math.cos(angle) * ny - Math.sin(angle) * nx;
         if (outward > 0) angle -= Math.signum(flank) * 0.06 * outward;
     }
+
+    /** The end of the car (1 = nose, -1 = tail) that touches a post, or 0. */
+    private int endAt(double px, double py, double radius) {
+        for (int end = 1; end >= -1; end -= 2) {
+            if (Math.hypot(px - x - end * RADIUS * Math.cos(angle), py - y - end * RADIUS * Math.sin(angle)) < RADIUS + radius) return end;
+        }
+        return 0;
+    }
+
+    /** A tree, or a post that does not fall. */
+    void hitPost(double px, double py, double radius) {
+        int end = endAt(px, py, radius);
+        if (end == 0) return;
+        double dx = px - x - end * RADIUS * Math.cos(angle), dy = py - y - end * RADIUS * Math.sin(angle);
+        double distance = Math.max(0.01, Math.hypot(dx, dy)), overlap = RADIUS + radius - distance;
+        x -= dx / distance * overlap;
+        y -= dy / distance * overlap;
+        scrape(dx / distance, dy / distance);
+    }
+
+    /** A lamppost: with some speed it falls and the car goes on, a little slower. Returns whether it fell. */
+    boolean knockDown(double px, double py, double radius) {
+        double speed = Math.hypot(vx, vy);
+        if (speed < 0.7) {
+            hitPost(px, py, radius);
+            return false;
+        }
+        int end = endAt(px, py, radius);
+        if (end == 0) return false;
+        vx *= 0.88;
+        vy *= 0.88;
+        impact = Math.max(impact, Math.min(0.7, speed / 9));
+        feel(end * Math.cos(angle), end * Math.sin(angle), speed / 14);
+        return true;
+    }
+
+    /** The way the car is going, wherever it points. */
+    double course() { return Math.atan2(vy, vx); }
 
     // Every street is open, so a car can leave the route and come back further ahead. It counts
     // if it drove about as much as it skipped. Otherwise it is a shortcut: the car must go back

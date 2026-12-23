@@ -79,20 +79,16 @@ export class App implements OnDestroy {
   readonly near = signal(-1);
   readonly mapOpen = signal(false);
   readonly destination = signal(-1);
-  readonly races = signal<{ name: string; x: number; y: number; points: string }[]>([]);
+  readonly races = signal<{ name: string; wide: boolean; x: number; y: number; points: string }[]>([]);
   readonly streets = signal('');
+  readonly back = signal<{ x: number; y: number } | null>(null);
+  /** Where to return to the route, on the round map; far away, it stays on the rim. */
+  readonly backMark = computed(() => this.back() && this.onRim(this.back()!).where);
   /** Police on the map. */
   readonly patrols = signal<{ number: number; x: number; y: number }[]>([]);
   readonly me = signal({ x: 0, y: 0, degrees: 0 });
   /** The race flags on the round map: those far away stay on the rim, showing the direction. */
-  readonly flags = computed(() => {
-    const { x, y, degrees } = this.me(), turn = (degrees * Math.PI) / 180;
-    return this.races().map((race) => {
-      const dx = race.x - x, dy = race.y - y, distant = Math.hypot(dx, dy), scale = Math.min(1, 760 / (distant || 1));
-      return { where: `translate(${((dx * Math.cos(turn) - dy * Math.sin(turn)) * scale).toFixed(0)} ${((dx * Math.sin(turn) + dy * Math.cos(turn)) * scale).toFixed(0)})`,
-        meters: Math.round(distant / 8) };
-    });
-  });
+  readonly flags = computed(() => this.races().map((race) => this.onRim(race)));
   readonly path = computed(() => {
     const race = this.races()[this.destination()];
     return race && this.city ? route(this.city, this.me(), race).map((p) => `${p.x.toFixed(0)},${p.y.toFixed(0)}`).join(' ') : '';
@@ -186,8 +182,8 @@ export class App implements OnDestroy {
       this.applyGraphics();
       await this.scene.prepare();
       this.city = measures;
-      this.races.set(measures.races.map(({ name, line }) => ({ name, ...line[0], points: line.map((p) => `${p.x},${p.y}`).join(' ') })));
-      this.streets.set(measures.streets.map((s) => `M${s.x1} ${s.y1}L${s.x2} ${s.y2}`).join(''));
+      this.races.set(measures.races.map(({ name, width, line }) => ({ name, wide: width > measures.asphaltWidth, ...line[0], points: line.map((p) => `${p.x},${p.y}`).join(' ') })));
+      this.streets.set([...measures.streets, ...measures.ramps].map((s) => `M${s.x1} ${s.y1}L${s.x2} ${s.y2}`).join(''));
       this.shore = Math.max(...measures.streets.map((s) => s.y2));
       await this.firstDraw();
     } catch {
@@ -286,7 +282,8 @@ export class App implements OnDestroy {
       this.nitroOn.set(me.nitroOn);
       this.drifting.set(me.drifting);
       this.tyre.set(Math.round((1 - me.wear) * 100));
-      this.pitNotice.set(me.inPit ? 'In the pit: changing tyres...'
+      this.back.set(state.back);
+      this.pitNotice.set(state.back ? 'Off the route: go back to the red mark on the map' : me.inPit ? 'In the pit: changing tyres...'
         : me.pitRequested ? 'Pit called: stop when you complete the lap' : '');
       if (state.countdown > 0) this.highlight.set(String(state.countdown));
       else this.highlight.set(state.race >= 0 && !state.over && performance.now() - this.startedAt < 900 ? 'Go!' : '');
@@ -307,6 +304,7 @@ export class App implements OnDestroy {
   }
 
   private clearRace(): void {
+    this.back.set(null);
     this.playback.clear();
     this.startedAt = this.messages = 0;
     this.time.set('0:00.0');
@@ -341,6 +339,13 @@ export class App implements OnDestroy {
   /** Marks (or unmarks) the way on the map. */
   goTo(which: number): void {
     this.destination.update((old) => (old === which ? -1 : which));
+  }
+
+  private onRim(p: { x: number; y: number }): { where: string; meters: number } {
+    const { x, y, degrees } = this.me(), turn = (degrees * Math.PI) / 180;
+    const dx = p.x - x, dy = p.y - y, distant = Math.hypot(dx, dy), scale = Math.min(1, 760 / (distant || 1));
+    return { where: `translate(${((dx * Math.cos(turn) - dy * Math.sin(turn)) * scale).toFixed(0)} ${((dx * Math.sin(turn) + dy * Math.cos(turn)) * scale).toFixed(0)})`,
+      meters: Math.round(distant / 8) };
   }
 
   private draw(nowMs: number): void {

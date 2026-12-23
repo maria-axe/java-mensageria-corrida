@@ -23,10 +23,16 @@ RabbitMQ and Kafka.
 - **C10 Collisions:** cars do not pass through each other; whoever hits from behind loses speed.
 - **C11 Sound:** engine, nitro, tyres, collisions, pit and sea made in code, plus free-license
   songs; music and effects have separate volumes.
-- **C12 Open world:** the game starts in free roam, in a city with open side streets. Two
+- **C12 Open world:** the game starts in free roam, in a city with open side streets. Three
   races wait at points marked on the street and on the map; the player drives to one and
   chooses to start. After a race, or on leaving it, the player continues in the city.
-- **C13 Living city:** in free roam there are cars, taxis, buses and police patrols. They
+  No street is ever closed. In a race the player may leave the route: it counts if the
+  detour is not shorter; otherwise the map shows where to come back. One of the races runs
+  along the whole beach avenue.
+- **C14 Expressway:** north of the city there is a one-way expressway in the mood of a Tokyo
+  night: six lanes, long bends, a tunnel, green signs and big screens. Three ramps link it to
+  the city, it has its own fast traffic, and the third race runs on it.
+- **C13 Living city:** there are cars, taxis, buses and police patrols. They
   keep to their lane, obey the traffic lights, signal, queue and give way. They stop behind
   the player and honk; a hit pushes them off their lane and later they drive on.
 

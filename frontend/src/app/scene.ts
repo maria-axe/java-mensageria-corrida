@@ -16,7 +16,8 @@ import { GARAGE } from './garage';
 export interface Measures {
   width: number; height: number; asphaltWidth: number; streetWidth: number;
   streets: { x1: number; y1: number; x2: number; y2: number }[];
-  races: { name: string; line: { x: number; y: number }[] }[];
+  ramps: { x1: number; y1: number; x2: number; y2: number }[]; // from the city up to the expressway
+  races: { name: string; width: number; line: { x: number; y: number }[] }[];
 }
 
 export interface Snapshot {
@@ -29,7 +30,8 @@ export interface Snapshot {
 /** "race" and "near" are positions in the list of races, or -1. "stage" changes when the car is moved at once. */
 export interface RaceState {
   stage: number; race: number; near: number; countdown: number; raceLaps: number; over: boolean; cars: Snapshot[];
-  traffic: Passing[]; lights: string; // only in the open city
+  traffic: Passing[]; lights: string;
+  back: { x: number; y: number } | null; // where to return to the route of the race
 }
 
 // real car colors
@@ -261,17 +263,16 @@ export class Scene3D {
   /** Back to the showroom: removes the bots and cleans the street. */
   reset(): void {
     this.enter(-1);
-    this.markers.show(false);
+    this.markers.show(-2);
     this.choose(this.chosen);
   }
 
-  /** Another stage: a race, with its streets closed, or the open city (-1). */
+  /** Another stage: a race, with its arrows, or free roam (-1). */
   enter(race: number): void {
     this.cars.forEach((car, number) => (car.group.visible = number === 0));
     this.effects.clear();
     this.heading = undefined;
-    this.scenery.closeStreets(race);
-    this.markers.show(race < 0);
+    this.markers.show(race);
   }
 
   private emitEffects(snapshot: Snapshot, x: number, z: number): void {

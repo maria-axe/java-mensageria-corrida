@@ -134,8 +134,8 @@
         <path class="street" [attr.d]="streets()" />
         @for (r of races(); track r.name; let i = $index) {
           @if (race() < 0 || race() === i) {
-            <polygon class="edge" [attr.points]="r.points" /><polygon class="road" [attr.points]="r.points" />
-            <rect class="line" [attr.x]="r.x - 25" [attr.y]="r.y - 75" width="50" height="150" />
+            <polygon class="edge" [class.wide]="r.wide" [attr.points]="r.points" /><polygon class="road" [class.wide]="r.wide" [attr.points]="r.points" />
+            <rect class="line" [attr.x]="r.x - 25" [attr.y]="r.y - (r.wide ? 130 : 75)" width="50" [attr.height]="r.wide ? 260 : 150" />
           }
         }
         @if (path()) { <polyline class="way" [attr.points]="path()" /> }
@@ -151,6 +151,7 @@
         <g class="flag" [class.chosen]="destination() === $index" [attr.transform]="flag.where"><circle r="105" /><path d="M-38 62V-58H52V12H-38" /><path class="check" d="M-38 -58H-8V-23H-38ZM22 -58H52V-23H22ZM-8 -23H22V12H-8Z" /></g>
       }
     }
+    @if (backMark(); as where) { <circle class="back" r="80" [attr.transform]="where" /> }
     <polygon class="me" points="0,-125 80,90 0,45 -80,90" />
   </svg>
 
@@ -194,10 +195,10 @@
   <div class="finish city-map">
     <section class="corners">
       <h1 class="brand">map</h1>
-      <svg viewBox="-700 -1400 5500 3950" aria-label="City map">
-        <rect class="sea" x="-700" y="2330" width="5500" height="300" />
+      <svg viewBox="-1000 -4020 6120 6570" aria-label="City map">
+        <rect class="sea" x="-1000" y="2350" width="6120" height="300" />
         <path class="street" [attr.d]="streets()" />
-        @for (r of races(); track r.name) { <polygon class="road" [attr.points]="r.points" /> }
+        @for (r of races(); track r.name) { <polygon class="road" [class.wide]="r.wide" [attr.points]="r.points" /> }
         @if (path()) { <polyline class="way" [attr.points]="path()" /> }
         @for (p of patrols(); track p.number) { <circle class="patrol" r="48" [attr.cx]="p.x" [attr.cy]="p.y" /> }
         @for (r of races(); track r.name; let i = $index) {

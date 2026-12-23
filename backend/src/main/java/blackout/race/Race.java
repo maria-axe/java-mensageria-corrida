@@ -40,16 +40,16 @@ public class Race implements AutoCloseable {
         startLine = System.currentTimeMillis() + countdownMs;
         for (int i = 0; i < bots; i++) {
             // two-column grid, ahead of the player
-            Car car = new Car(track, 30 + (i / 2) * 60, i % 2 == 0 ? -35 : 35);
+            Car car = new Car(track, 30 + (i / 2) * 60, track.width() * (i % 2 == 0 ? -0.2 : 0.2));
             Competitor bot = new Competitor(i + 1, car);
             double speed = Bot.pace(i);
-            double lane = (i % 3 - 1) * 35;
+            double lane = (i % 3 - 1) * track.width() * 0.2;
             Thread thread = new Thread(() -> drive(bot, speed, lane), "bot-" + (i + 1));
             thread.setDaemon(true);
             competitors.add(bot);
             threads.add(thread);
         }
-        player = new Competitor(0, new Car(track, 30 + ((bots + 1) / 2) * 60, 0));
+        player = new Competitor(0, new Car(City.RIO, track, 30 + ((bots + 1) / 2) * 60, 0));
         competitors.add(player);
         threads.forEach(Thread::start);
     }
@@ -108,10 +108,15 @@ public class Race implements AutoCloseable {
 
     /** Always called by the same thread (the server clock). */
     public void movePlayer(Controls controls) {
+        movePlayer(controls, List.of());
+    }
+
+    void movePlayer(Controls controls, List<Vehicle> traffic) {
         if (moving()) {
             Pit current = pit;
             if (current == null || !player.waitingForPit(current)) {
                 bump(player);
+                traffic.forEach(player::collide);
                 if (player.advance(controls, laps, finishCount)) over = true;
                 if (current != null) {
                     player.afterMoving(current, raceId, laps, controls.pit(), PIT_WAIT_MS);
@@ -119,6 +124,11 @@ public class Race implements AutoCloseable {
             }
             if (++playerSteps % STEPS_PER_TELEMETRY == 0) sendTelemetry(player);
         }
+    }
+
+    /** Where the player must return to the route, or null. Only for the thread that moves the player. */
+    Track.Point back() {
+        return player.back();
     }
 
     private boolean moving() {

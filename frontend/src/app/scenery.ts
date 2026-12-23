@@ -7,13 +7,12 @@ import { softSpot } from './effects';
 import { Piece, distance, photo, material, repeatPieces, seededRandom, texture } from './shapes';
 import { Lamppost, groundLight } from './lights';
 import { CURB, Streets, ParkingSpot } from './streets';
+import { Way, createExpressway } from './expressway';
 
 // A night inspired by Rio de Janeiro, with photographic textures (credits in public/CREDITS.md).
 
 export interface Scenery {
   animate(timeMs: number): void;
-  /** Closes the side streets around a race (its position in the list), or opens the whole city (-1). */
-  closeStreets(race: number): void;
   lights: TrafficLights;
   patrols: ParkingSpot[];
   lampposts: Lamppost[]; parkingSpots: ParkingSpot[];
@@ -21,26 +20,31 @@ export interface Scenery {
 
 export function createScenery(scene: THREE.Scene, m: Measures): Scenery {
   const half = m.asphaltWidth / 2;
-  const routes = m.races.map((race) => race.line.map((p) => new THREE.Vector2(p.x - m.width / 2, p.y - m.height / 2)));
+  const line = (race: Measures['races'][0]) => race.line.map((p) => new THREE.Vector2(p.x - m.width / 2, p.y - m.height / 2));
+  const wide = m.races.find((race) => race.width > m.asphaltWidth)!; // the expressway is not a city avenue
+  const routes = m.races.filter((race) => race !== wide).map(line);
+  const way: Way = { points: line(wide), half: wide.width / 2 };
   const beach = Math.max(...routes.flat().map((p) => p.y)) + half; // the lower edge of the shore avenue
 
-  ground(scene, sidewalk(62, 31), 16000, 8000, 0, beach - 3870, -1.2);
+  ground(scene, sidewalk(62, 38.75), 16000, 10000, 0, beach - 4870, -1.2);
   promenade(scene, beach + 70);
   ground(scene, photo('sand', 0xfff0d0, 90, 1.5, 1), 16000, 260, 0, beach + 260, -2); // sand
   const waves = sea(scene, beach);
 
   for (const points of routes) asphalt(scene, points, half);
+  asphalt(scene, way.points, way.half);
   const streets = new Streets(routes, half, beach, m);
-  const blink = streets.build(scene);
+  streets.build(scene);
   curbStones(scene, routes, half, beach, streets);
-  const lampposts = createLampposts(scene, routes, half, beach, streets);
-  createCity(scene, routes, half, beach, streets);
+  const lampposts = [...createLampposts(scene, routes, half, beach, streets),
+    ...createExpressway(scene, way, m.ramps.map((r) => r.x1 - m.width / 2), m.streetWidth)];
+  createCity(scene, routes, half, beach, streets, way);
   palmTrees(scene, beach);
   trees(scene, routes, half, beach, streets);
   hills(scene, beach);
   boats(scene, beach);
-  return { lampposts, parkingSpots: streets.parkingSpots, patrols: streets.patrols, lights: streets.lights, closeStreets: (race) => streets.close(race),
-    animate(timeMs) { waves(timeMs); blink(timeMs); } };
+  return { lampposts, parkingSpots: streets.parkingSpots, patrols: streets.patrols, lights: streets.lights,
+    animate: waves };
 }
 
 function ground(scene: THREE.Scene, mat: THREE.Material, width: number, depth: number,
@@ -309,8 +313,8 @@ function hills(scene: THREE.Scene, beach: number): void {
   const lights: number[] = [], colors: number[] = [];
   const color = new THREE.Color();
   for (let i = 0; i < 9; i++) {
-    const x = -3600 + i * 900, z = -3450 - seededRandom(i) * 300;
-    const radius = 600 + seededRandom(i + 1) * 300, height = 520 + seededRandom(i + 2) * 520;
+    const x = -3600 + i * 900, z = -6700 - seededRandom(i) * 300;
+    const radius = 600 + seededRandom(i + 1) * 300, height = 700 + seededRandom(i + 2) * 700;
     hill(x, z, radius, height, i % 3 ? 0x5a7050 : 0x857d73);
     hillsideHouses(x, z, radius, height, i, 420);
   }

@@ -12,7 +12,7 @@ class RaceTest {
         for (Track track : Track.ALL) {
             AtomicInteger finishCount = new AtomicInteger();
             for (int i = 0; i < 15; i++) {
-                double speed = Bot.pace(i), lane = (i % 3 - 1) * 35;
+                double speed = Bot.pace(i), lane = (i % 3 - 1) * track.width() * 0.2;
                 Competitor c = new Competitor(i + 1, new Car(track, 30, 0));
                 for (int step = 0; step < 15_000 && c.snapshot().finishOrder() == 0; step++) {
                     c.advance(Bot.decide(track, c.snapshot(), speed, lane), Race.LAPS, finishCount);

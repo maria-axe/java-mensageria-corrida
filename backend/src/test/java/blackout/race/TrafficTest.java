@@ -18,13 +18,14 @@ class TrafficTest {
             Traffic traffic = new Traffic(Traffic.VEHICLES, seed);
             List<Vehicle> all = traffic.vehicles();
             int[] stopped = new int[all.size()];
-            double[] travelled = new double[7]; // by everyone, minute by minute
+            double[] travelled = new double[7]; // by everyone in the city, minute by minute
             int minute = 3_750, steps = travelled.length * minute;
             for (int step = 0; step < steps; step++) {
                 traffic.step(null);
                 for (int i = 0; i < all.size(); i++) {
                     Vehicle v = all.get(i);
-                    travelled[step / minute] += v.speed();
+                    // the expressway always flows: counting it would hide a jam in the city
+                    if (v.number < Traffic.VEHICLES) travelled[step / minute] += v.speed();
                     stopped[i] = v.speed() < 0.05 ? stopped[i] + 1 : 0;
                     assertTrue(stopped[i] < 6_000, "vehicle " + i + " is stuck");
                     if (step % 10 != 0) continue;

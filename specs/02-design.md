@@ -60,6 +60,13 @@ The server checks the distance to the race point: the browser cannot start a rac
 races publish telemetry, and each event says which track it belongs to, because the Referee
 needs it. Old events have no track field and count as the first track.
 
+## Leaving the route
+Every street stays open during a race, so `Car` measures how far it drove since it left the
+route. Coming back further ahead counts only if that distance is about as long as the piece
+it skipped. The Referee applies the same idea to the events it reads from Kafka.
+
+During a race the vehicles use the other streets and wait before crossing the route.
+
 ## Traffic
 Each vehicle runs along a path like a train on rails: a lane, then a curve inside the
 crossing. The rules that keep the city moving:
@@ -70,7 +77,11 @@ crossing. The rules that keep the city moving:
 | it reserves room on the other side before entering | blocked crossings (a deadlock) |
 | whoever turns left gives way; after waiting too long, it goes another way | waiting forever (starvation) |
 
-The race bots have one thread each; the 240 vehicles share the clock thread. A thread per
+The `Expressway` has 60 more vehicles, with simpler rules: no crossings, one direction, and
+each one only watches whoever is ahead on its lane. Each `Track` has its own width, so the
+same bots, lap counting and Referee work on the avenues and on the expressway.
+
+The race bots have one thread each; all the vehicles share the clock thread. A thread per
 vehicle would cost more than the work it does, and one owner needs no locks. The server
 sends only the vehicles near the player, and the color of the traffic lights.
 

@@ -36,4 +36,8 @@ history.
   from one race to the other.
 - [x] Traffic, working traffic lights and police patrols (C13). Check: simulate minutes of
   traffic with no crash and no growing jam, and drive in it.
+- [x] Wider streets, a race along the whole beach, and no closed streets (C12). Check: leave
+  the route in a race, and see that a shortcut does not count.
+- [x] Expressway with ramps, traffic and a third race (C14). Check: tests, and drive up a ramp
+  and complete a lap.
 - [x] Night city streets instead of the track, and car selection (C1, C7, C8).

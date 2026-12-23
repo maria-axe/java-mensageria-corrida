@@ -231,9 +231,10 @@ it was running. Restarting fixed it.
 ### Visuals: streets of Rio at night
 | Part | What it does |
 |---|---|
-| `Track.SHORE`, `Track.UPTOWN` | corners of each route, following the city blocks |
+| `Track.SHORE`, `Track.UPTOWN`, `Track.EXPRESSWAY` | corners of each route; the first two follow the city blocks |
+| `expressway.ts` | walls, tunnel, signs, screens and the tower of the expressway |
 | `Car.holdAtBarrier` | the server lets you climb the avenue sidewalks, but not go past them |
-| `streets.ts` | street grid, lanes, traffic lights, signs and the barricades of each race |
+| `streets.ts` | street grid, lanes, traffic lights, signs and parked cars |
 | `city.ts` | buildings with lit windows, shops, signs and lampposts |
 | `scenery.ts`, `statue.ts` | sidewalk, beach, sea, hills and the statue |
 | `lights.ts` | the lamplight is painted into a picture of the ground; only nearby lampposts are real lights |
@@ -272,7 +273,7 @@ On our graphics card, that second round barely changed the time per frame in Hig
 (about 2.6 ms): triangles were no longer the bottleneck. Light mode lowered it to 1.6 ms.
 That is why you must measure again after every change.
 
-### Open world and two races
+### Open world and three races
 | Part | What it does |
 |---|---|
 | `Ground` | an interface: `Car` does not know whether it is in a race or in the city |
@@ -280,7 +281,7 @@ That is why you must measure again after every change.
 | `Session` | the player's game: free roam or a race |
 | `ConcurrentLinkedQueue` | the network thread leaves orders; the clock thread carries them out |
 | `stage` | a number that changes when the car is moved at once, so the screen does not draw it flying there |
-| `markers.ts`, `gps.ts` | the race points on the street, and the way to them on the map |
+| `markers.ts`, `gps.ts` | the race points and turn arrows on the street, and the way to them on the map |
 
 **Same idea, three sizes:** the orders of a session, the telemetry and the pit stops all use a
 queue between who asks and who does. The first lives inside one program, with no network.
@@ -288,6 +289,15 @@ queue between who asks and who does. The first lives inside one program, with no
 **Changing an event that is already stored:** Kafka keeps old events. The track number went to
 the end of the text, and when it is missing the reader assumes the first track. That is
 backward compatibility: new readers must understand old messages.
+
+**Wider streets, slower traffic:** when we widened the streets, the space to queue between two
+crossings shrank and the average speed fell from 0.8 to 0.5. The blocks had to grow with the
+streets. A queue that is too short passes the wait on to whoever comes behind: the same
+happens with a bounded queue in a program (backpressure).
+
+**The expressway is cheap to run:** `Expressway` needs no traffic lights and no reservations,
+because nobody crosses anybody's way. Each lane is a queue. When work can be split into
+independent lanes there is nothing to coordinate: it is the idea behind Kafka partitions.
 
 ### Traffic and police
 | Part | What it does |

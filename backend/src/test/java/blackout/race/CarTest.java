@@ -18,7 +18,7 @@ class CarTest {
 
     @Test
     void leavingTheRoadSlowsTheCar() {
-        Car offRoad = new Car(Track.SHORE, -300, 100), onAsphalt = new Car(Track.SHORE, -300, 0);
+        Car offRoad = new Car(Track.SHORE, -300, 130), onAsphalt = new Car(Track.SHORE, -300, 0);
         for (int i = 0; i < 120; i++) {
             offRoad.refresh(ACCELERATE);
             onAsphalt.refresh(ACCELERATE);
@@ -91,6 +91,22 @@ class CarTest {
             assertTrue(Track.SHORE.position(car.x(), car.y()).distanceToLine()
                     <= Track.ASPHALT_WIDTH / 2 + Track.RUNOFF + 0.5);
         }
+    }
+
+    @Test
+    void aShortcutOnlyCountsIfItIsNotShorter() {
+        // across the block, from the avenue by the sea to the street behind it: 535 instead of thousands
+        Car car = new Car(City.RIO, Track.SHORE, -200, 0);
+        double before = car.travelledDistance();
+        for (int i = 0; i < 400 && car.y() > 1665; i++) {
+            double error = Math.IEEEremainder(Math.atan2(car.y() > 2290 ? 0 : -90, 1680 - car.x() + 90) - car.angle(), 2 * Math.PI);
+            if (car.x() > 1640) error = Math.IEEEremainder(-Math.PI / 2 - car.angle(), 2 * Math.PI);
+            car.refresh(new Controls(car.speed() < 3, false, error < -0.03, error > 0.03));
+        }
+        assertTrue(car.y() <= 1665);
+        for (int i = 0; i < 60; i++) car.refresh(new Controls(false, true, false, false));
+        assertTrue(car.back() != null && car.back().y() > 2000, "must go back to the avenue");
+        assertTrue(car.travelledDistance() - before < 400);
     }
 
     @Test

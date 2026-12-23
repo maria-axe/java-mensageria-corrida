@@ -19,11 +19,12 @@ public final class Session implements AutoCloseable {
 
     /**
      * What the browser needs to draw. "race" and "near" are positions in the list of tracks,
-     * or -1. "stage" changes when the car is moved to another place at once. The traffic and
-     * the traffic lights only exist in free roam: a race closes its streets.
+     * or -1. "stage" changes when the car is moved to another place at once. "back" is where
+     * the player must return to the route of the race, or null.
      */
     public record State(int stage, int race, int near, int countdown, int raceLaps, boolean over,
-                        List<Snapshot> cars, List<Vehicle.View> traffic, String lights) { }
+                        List<Snapshot> cars, List<Vehicle.View> traffic, String lights,
+                        Track.Point back) { }
 
     private final Queue<String> orders = new ConcurrentLinkedQueue<>();
     private final Publisher publisher;
@@ -60,12 +61,18 @@ public final class Session implements AutoCloseable {
             roamer.advance(controls, Integer.MAX_VALUE, new AtomicInteger());
             Snapshot car = roamer.snapshot();
             return new State(stage, -1, near(car), 0, 0, false, List.of(car),
-                    traffic.near(car.x(), car.y()), traffic.lights());
+                    traffic.near(car.x(), car.y()), traffic.lights(), null);
         }
-        race.movePlayer(controls);
+        traffic.step(player());
+        race.movePlayer(controls, traffic.vehicles());
         boolean over = race.over(); // before the standings
+        Snapshot car = player();
         return new State(stage, Track.ALL.indexOf(race.track()), -1, race.secondsToStart(), Race.LAPS,
-                over, race.standings(), List.of(), "");
+                over, race.standings(), traffic.near(car.x(), car.y()), traffic.lights(), race.back());
+    }
+
+    private Snapshot player() {
+        return race.standings().stream().filter(f -> f.number() == 0).findFirst().orElseThrow();
     }
 
     private void carryOut(String order) {
@@ -74,7 +81,7 @@ public final class Session implements AutoCloseable {
             if (race != null && paused) race.pause();
             if (race != null && !paused) race.resume();
         } else if (order.equals("roam") && race != null) {
-            Snapshot car = race.standings().stream().filter(f -> f.number() == 0).findFirst().orElseThrow();
+            Snapshot car = player();
             race.close();
             race = null;
             roam(car.x(), car.y(), car.angle());
@@ -92,11 +99,13 @@ public final class Session implements AutoCloseable {
         race = new Race(Track.ALL.get(which), BOTS, COUNTDOWN_MS);
         race.onPublish(publisher);
         race.usePit(pit);
+        traffic.leaveFree(race.track());
         stage++;
     }
 
     private void roam(double x, double y, double angle) {
         roamer = new Competitor(0, new Car(City.RIO, x, y, angle));
+        traffic.leaveFree(null);
         traffic.makeRoom(x, y);
         paused = false;
         stage++;

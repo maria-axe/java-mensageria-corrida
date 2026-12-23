@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const AREA = { width: 6000, height: 4500, z: -750 }; // the piece of the world that gets painted light
+const AREA = { width: 6000, height: 7000, z: -1950 }; // the piece of the world that gets painted light
 
 /**
  * A city has hundreds of lamps, and the graphics card can only handle a few real ones.

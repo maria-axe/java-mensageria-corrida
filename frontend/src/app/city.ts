@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Piece, distance, repeatPieces, seededRandom, texture } from './shapes';
 import { Lamppost, groundLight } from './lights';
 import { CURB, Streets } from './streets';
+import { TOWER, Way } from './expressway';
 
 // Buildings, shops, signs and lampposts. One metre is 8 units.
 
@@ -144,7 +145,7 @@ function groundFloor(): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({ map, emissiveMap, emissive: 0xffffff, emissiveIntensity: 1.1, roughness: 0.6, envMapIntensity: 0.3 });
 }
 
-export function createCity(scene: THREE.Scene, routes: THREE.Vector2[][], half: number, beach: number, streets: Streets): void {
+export function createCity(scene: THREE.Scene, routes: THREE.Vector2[][], half: number, beach: number, streets: Streets, way: Way): void {
   const facades = [0, 1, 2].map(() => new Blocks(WINDOW * TILE, FLOOR * TILE));
   const shops = new Blocks(112 * SHOPS.length, 39);
   const slabs = new Blocks(1, 1);
@@ -159,6 +160,7 @@ export function createCity(scene: THREE.Scene, routes: THREE.Vector2[][], half: 
     const sideways = Math.abs(Math.sin(spin)) > 0.5; // width and depth swap axes
     if (!streets.isFree(x, z, (sideways ? f : l) / 2, (sideways ? l : f) / 2)) return false;
     const center = new THREE.Vector2(x, z);
+    if (distance(center, [way.points]) < way.half + r + 34 || center.distanceTo(TOWER) < 330) return false;
     const distant = distance(center, routes);
     if (distant < half + FRONTAGE) return false;
     if (distant < half + FRONTAGE + r) {
@@ -213,11 +215,11 @@ export function createCity(scene: THREE.Scene, routes: THREE.Vector2[][], half: 
   // the rest of the district: large buildings first, then smaller ones in the gaps
   for (const [poles, rows, step, shop] of [[8, 4, 60, 1], [4, 4, 40, 1], [4, 4, 90, 0]] as const) {
     for (let x = -3900; x <= 3900; x += step) {
-      for (let z = -3000; z < beach; z += step) {
+      for (let z = -5700; z < beach; z += step) {
         n++;
-        const near = Math.abs(x) < 2900 && z > -2650;
+        const near = Math.abs(x) < 3100 && z > -5200;
         if (!shop === near) continue;
-        const floors = 4 + Math.floor(Math.pow(seededRandom(n + 0.2), 2) * 13) + (z < -1300 ? 4 : 0);
+        const floors = 4 + Math.floor(Math.pow(seededRandom(n + 0.2), 2) * 13) + (z < -3000 ? 9 : z < -1300 ? 4 : 0);
         build(x, z, seededRandom(n) < 0.5 ? 0 : Math.PI / 2, poles, rows, floors, seededRandom(n + 0.8), !!shop);
       }
     }
@@ -263,7 +265,7 @@ export function createLampposts(scene: THREE.Scene, routes: THREE.Vector2[][], h
     arms.push({ x: (x + bx) / 2, y: 76, z: (z + bz) / 2, spin, scale: new THREE.Vector3(arm, 1, 1) });
     lamps.push({ x: bx, y: 74.5, z: bz, spin, color });
     lampposts.push({ x: bx, z: bz, color });
-    groundLight.paint(bx, bz, 180, color, force);
+    groundLight.paint(bx, bz, 215, color, force);
   };
   let foul = 60, side = 1;
   for (const points of routes) points.forEach((p, i) => {
@@ -273,13 +275,13 @@ export function createLampposts(scene: THREE.Scene, routes: THREE.Vector2[][], h
       const d = half + CURB, c = Math.cos(angle), s = Math.sin(angle);
       const x = p.x + c * foul - s * d * side, z = p.y + s * foul + c * d * side;
       if (distance({ x, y: z }, routes) > half + CURB - 3 && !streets.onSideStreet(x, z, 4)) {
-        put(x, z, Math.atan2(c * side, s * side), 42, seededRandom(i + foul) < 0.8 ? 0xffb765 : 0xe4ecff);
+        put(x, z, Math.atan2(c * side, s * side), 62, seededRandom(i + foul) < 0.8 ? 0xffb765 : 0xe4ecff);
       }
       side = -side;
     }
     foul -= length;
   });
-  for (const { x, z, spin } of streets.lamppostSpots()) put(x, z, spin, 26, seededRandom(x + z) < 0.8 ? 0xffb765 : 0xe4ecff, 0.7);
+  for (const { x, z, spin } of streets.lamppostSpots()) put(x, z, spin, 40, seededRandom(x + z) < 0.8 ? 0xffb765 : 0xe4ecff, 0.7);
   for (let x = -2700; x < 2700; x += 210) put(x, beach + 128, -Math.PI / 2, 26, 0xeaf0ff, 0.4); // shore
 
   const iron = new THREE.MeshStandardMaterial({ color: 0x4b5057, roughness: 0.5, metalness: 0.6 });

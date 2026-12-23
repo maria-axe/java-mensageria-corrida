@@ -22,9 +22,9 @@ final class Vehicle {
     // directions: 0 east, 1 south, 2 west, 3 north; adding 1 turns right
     static final int[] DX = {1, 0, -1, 0}, DY = {0, 1, 0, -1};
     /** From the middle of the street to the middle of the lane; traffic keeps to the right. */
-    static final double LANE = 28;
+    static final double LANE = 40;
     /** From the middle of a crossing to where the vehicles wait. */
-    static final double STOP = 126;
+    static final double STOP = 158;
     private static final int SHAKEN = 150;
     private static final double GENTLE = 1;
 
@@ -113,7 +113,11 @@ final class Vehicle {
 
     /** Puts the vehicle where the path says, plus what a hit moved it. */
     void place() {
-        double[] p = ahead(0);
+        place(ahead(0));
+    }
+
+    /** The same, on a path that somebody else decides: {x, y, angle}. */
+    void place(double[] p) {
         x = p[0];
         y = p[1];
         angle = p[2];
@@ -150,7 +154,6 @@ final class Vehicle {
     View view() {
         int blink = turn() == 1 ? 1 : turn() == 3 ? -1 : 0;
         if (shaken()) blink = 2; // hazard lights
-        else if (!inCrossing && laneLength() - along > 170) blink = 0;
         return new View(number, kind, round(x(), 10), round(y(), 10), round(angle, 1000), round(speed, 100),
                 braking, blink, honk > 0);
     }

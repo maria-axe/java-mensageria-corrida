@@ -43,7 +43,7 @@ public class Rules {
 
         Track track = Track.ALL.get(e.track());
         Track.Position position = track.position(e.x(), e.y());
-        boolean outside = position.distanceToLine() > Track.ASPHALT_WIDTH / 2;
+        boolean outside = position.distanceToLine() > track.width() / 2;
         if (outside && !c.outside) {
             c.leftAt = c.previous == null ? position.progress()
                     : track.position(c.previous.x(), c.previous.y()).progress();

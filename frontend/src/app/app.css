@@ -117,12 +117,15 @@ kbd { display: inline-block; padding: 1px 8px; font: 600 11px/1.5 Wide, sans-ser
 .map .base { fill: rgb(24 24 23 / 90%); }
 .map .dark { fill: none; stroke: #0a0a09; stroke-width: 46; }
 .map .rim { fill: none; stroke: #4b4a46; stroke-width: 44; stroke-dasharray: 470 24.8; }
-.map .edge { fill: none; stroke: #0a0a09; stroke-width: 190; stroke-linejoin: round; }
-.map .road { fill: none; stroke: #bdbbb4; stroke-width: 112; stroke-linejoin: round; }
+.map .edge { fill: none; stroke: #0a0a09; stroke-width: 240; stroke-linejoin: round; }
+.map .road { fill: none; stroke: #bdbbb4; stroke-width: 156; stroke-linejoin: round; }
+.map .edge.wide { stroke-width: 370; }
+.map .road.wide { stroke-width: 290; }
 .map .line { fill: var(--red); }
+.map .back { fill: var(--red); stroke: #fff; stroke-width: 22; }
 .patrol { stroke: #0a0a09; stroke-width: 20; animation: patrol 0.8s steps(1) infinite; }
 @keyframes patrol { 0% { fill: #ff2a1c; } 50% { fill: #2f6bff; } }
-.map .street, .city-map .street { fill: none; stroke: #55534d; stroke-width: 74; }
+.map .street, .city-map .street { fill: none; stroke: #55534d; stroke-width: 100; }
 .way { fill: none; stroke: var(--amber); stroke-width: 62; stroke-linejoin: round; stroke-linecap: round; }
 .flag circle { fill: #0a0a09; stroke: var(--amber); stroke-width: 18; }
 .flag path { fill: #e8e6df; stroke: #e8e6df; stroke-width: 10; }
@@ -157,10 +160,11 @@ kbd { display: inline-block; padding: 1px 8px; font: 600 11px/1.5 Wide, sans-ser
 .finish li { margin-bottom: 2px; }
 .finish section > button { display: block; width: 100%; margin-top: 10px; text-align: center; }
 .paused section { width: min(380px, 80vw); }
-.finish.city-map section { width: min(1050px, 92vw, 98vh); }
-.city-map svg { display: block; width: 100%; background: #11110f; }
+.finish.city-map section { width: min(1050px, 92vw); }
+.city-map svg { display: block; width: 100%; height: 66vh; background: #11110f; }
 .city-map .sea { fill: #12303c; }
-.city-map .road { fill: none; stroke: #bdbbb4; stroke-width: 100; stroke-linejoin: round; }
+.city-map .road { fill: none; stroke: #bdbbb4; stroke-width: 140; stroke-linejoin: round; }
+.city-map .road.wide { stroke-width: 240; }
 .city-map .me { fill: var(--lime); stroke: #0a0a09; stroke-width: 26; paint-order: stroke; }
 .city-map .flag { cursor: pointer; }
 .places { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-top: 14px; }

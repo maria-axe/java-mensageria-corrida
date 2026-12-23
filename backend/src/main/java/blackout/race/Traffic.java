@@ -19,7 +19,9 @@ final class Traffic {
 
     private final Random random;
     private final List<Vehicle> vehicles = new ArrayList<>();
+    private final Expressway expressway;
     private int clock;
+    private Track race; // its route is left free, or null
 
     Traffic(int howMany, long seed) {
         random = new Random(seed);
@@ -30,21 +32,43 @@ final class Traffic {
             relocate(v, Double.NaN, Double.NaN);
             vehicles.add(v);
         }
+        expressway = new Expressway(howMany / 4, howMany, seed);
     }
 
     List<Vehicle> vehicles() {
-        return vehicles;
+        List<Vehicle> all = new ArrayList<>(vehicles);
+        all.addAll(expressway.vehicles());
+        return all;
     }
 
     /** One step for everyone. "player" is an obstacle like any other. */
     void step(Snapshot player) {
         clock++;
         for (Vehicle v : vehicles) drive(v, player);
+        expressway.step(player);
+    }
+
+    /** During a race, the traffic uses every other street and waits before crossing the route. */
+    void leaveFree(Track route) {
+        race = route;
+        expressway.open(route != Track.EXPRESSWAY);
+        for (Vehicle v : vehicles) if (onRoute(v)) relocate(v, Double.NaN, Double.NaN);
+    }
+
+    private boolean onRoute(Vehicle v) {
+        return race != null && (v.cleared && closed(v.column, v.row)
+                || race.position(v.x(), v.y()).distanceToLine() < race.width() / 2 + v.halfLength() + 10);
+    }
+
+    /** A crossing on the route of the race. */
+    private boolean closed(int column, int row) {
+        return race != null && race.onAsphalt(City.VERTICAL[column], City.HORIZONTAL[row]);
     }
 
     /** Opens room around a car that has just appeared in the street. */
     void makeRoom(double x, double y) {
         for (Vehicle v : vehicles) if (Math.hypot(v.x() - x, v.y() - y) < 420) relocate(v, x, y);
+        expressway.makeRoom(x, y);
     }
 
     /** The ones close enough to be seen, and the police wherever they are: they show on the map. */
@@ -53,17 +77,18 @@ final class Traffic {
         for (Vehicle v : vehicles) {
             if (v.kind == Vehicle.Kind.POLICE || Math.hypot(v.x() - x, v.y() - y) < SIGHT) seen.add(v.view());
         }
+        for (Vehicle v : expressway.vehicles()) if (Math.hypot(v.x() - x, v.y() - y) < 2 * SIGHT) seen.add(v.view());
         return seen;
     }
 
     /**
      * One digit for each crossing, row by row. Horizontal street: 0 green, 1 yellow.
-     * Vertical street: 3 green, 4 yellow. 2 = red for both.
+     * Vertical street: 3 green, 4 yellow. 2 = red for both. 5 = a race passes here.
      */
     String lights() {
         StringBuilder text = new StringBuilder();
         for (int row = 0; row < City.HORIZONTAL.length; row++) {
-            for (int column = 0; column < City.VERTICAL.length; column++) text.append(light(column, row));
+            for (int column = 0; column < City.VERTICAL.length; column++) text.append(closed(column, row) ? 5 : light(column, row));
         }
         return text.toString();
     }
@@ -120,7 +145,7 @@ final class Traffic {
         v.place();
     }
 
-    private static double speedToStopIn(double distance) {
+    static double speedToStopIn(double distance) {
         return distance <= 0 ? 0 : Math.sqrt(2 * BRAKES * distance);
     }
 
@@ -149,7 +174,7 @@ final class Traffic {
 
     /** Green light, nobody in the way and room on the other side, so the crossing never jams. */
     private boolean mayCross(Vehicle v, double stop) {
-        if (stop < -1 || !green(v)) return false;
+        if (stop < -1 || !green(v) || closed(v.column, v.row)) return false;
         double room = exitLength(v) - length(v); // on the street it is going to, if everyone there stops
         for (Vehicle o : vehicles) {
             if (o == v) continue;
@@ -161,7 +186,7 @@ final class Traffic {
             if (o.cleared && pathsMeet) return false;
             // turning left gives way to whoever comes from the other side
             if (opposite && v.turn() == 3 && o.turn() != 3 && !o.inCrossing && !o.shaken()
-                    && o.laneLength() - o.along < 210) return false;
+                    && o.laneLength() - o.along < 230) return false;
         }
         return room >= 0;
     }
@@ -190,10 +215,13 @@ final class Traffic {
 
     /** Mostly straight on. There is always a way: every crossing has at least two streets. */
     private void chooseExit(Vehicle v) {
-        do {
+        for (int attempt = 0; ; attempt++) {
             int luck = random.nextInt(10);
             v.exit = (v.direction + (luck < 5 ? 0 : luck < 8 ? 1 : 3)) % 4;
-        } while (!exists(v.column + Vehicle.DX[v.exit], v.row + Vehicle.DY[v.exit]));
+            int column = v.column + Vehicle.DX[v.exit], row = v.row + Vehicle.DY[v.exit];
+            // avoids the route of the race, unless there is no other way
+            if (exists(column, row) && (attempt > 20 || !closed(column, row))) return;
+        }
     }
 
     private static boolean exists(int column, int row) {
@@ -213,7 +241,7 @@ final class Traffic {
             v.place();
             boolean free = vehicles.stream().allMatch(o -> o == v
                     || Math.hypot(o.x() - v.x(), o.y() - v.y()) > v.halfLength() + o.halfLength() + 30);
-            if (free && !(Math.hypot(v.x() - x, v.y() - y) < 500)) return; // NaN = anywhere
+            if (free && !onRoute(v) && !(Math.hypot(v.x() - x, v.y() - y) < 500)) return; // NaN = anywhere
         }
     }
 }

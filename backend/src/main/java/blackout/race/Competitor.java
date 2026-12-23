@@ -68,7 +68,11 @@ final class Competitor {
         }
     }
 
-    /** Free roam: both react here, because the same thread owns the car and the traffic. */
+    Track.Point back() {
+        return car.back();
+    }
+
+    /** Both react here, because the same thread owns the player's car and the traffic. */
     void collide(Vehicle other) {
         Car.Hit hit = car.collide(other.x(), other.y(), other.angle(), other.speed(), other.halfLength());
         if (hit != null) other.shove(hit);

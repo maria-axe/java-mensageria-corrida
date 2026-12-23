@@ -20,7 +20,7 @@ class TrackTest {
                 for (double b = a + 450; b < total; b += 20) {
                     if (total - (b - a) < 450) continue; // neighbours through the seam
                     Track.Point p = track.pointAt(a), q = track.pointAt(b);
-                    assertTrue(Math.hypot(p.x() - q.x(), p.y() - q.y()) > Track.ASPHALT_WIDTH,
+                    assertTrue(Math.hypot(p.x() - q.x(), p.y() - q.y()) > track.width(),
                             track.name() + ": crossing between " + a + " and " + b);
                 }
             }
@@ -28,8 +28,8 @@ class TrackTest {
     }
 
     @Test
-    void bothRacesRunOnlyOnCityStreets() {
-        for (Track track : Track.ALL) {
+    void theCityRacesRunOnlyOnCityStreets() {
+        for (Track track : java.util.List.of(Track.SHORE, Track.UPTOWN)) {
             for (double a = 0; a < track.length(); a += 20) {
                 Track.Point p = track.pointAt(a);
                 boolean street = City.RIO.streets().stream().anyMatch(s ->

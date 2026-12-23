@@ -6,7 +6,9 @@ that happens in a race becomes messages that other programs read and handle.
 
 ![Car selection menu](docs/img/menu.png)
 ![Free roam, with a race point ahead](docs/img/city.png)
-![City traffic, with a police patrol coming the other way](docs/img/traffic.png)
+![Expressway north of the city, with green signs and screens](docs/img/expressway.png)
+![Tunnel on the expressway](docs/img/tunnel.png)
+![City traffic at the start of the Uptown Circuit](docs/img/traffic.png)
 ![City map with the route to a race](docs/img/map.png)
 ![Night race through streets inspired by Rio](docs/img/race.png)
 ![Handbrake drift](docs/img/drift.png)
@@ -17,8 +19,8 @@ that happens in a race becomes messages that other programs read and handle.
 | Part | What it does | Concept |
 |---|---|---|
 | Open city | free roam, race points on the street and on the map, a route to follow | queue of orders, one owner thread |
-| Traffic | 240 cars, taxis, buses and police patrols that obey traffic lights and give way | one thread moving many simple things |
-| Races | Shore Circuit and Uptown Circuit: 10 bots, 3 laps, collisions, podium | threads, immutable state |
+| Traffic | 240 cars, taxis, buses and police patrols that obey traffic lights and give way, plus 60 vehicles on the expressway | one thread moving many simple things |
+| Races | Shore Circuit (the whole beach avenue), Uptown Circuit and Neon Expressway (six lanes, one way, with a tunnel): 10 bots, 3 laps, collisions, podium | threads, immutable state |
 | Sound | engines, nitro, tyres, collisions and sea made in code; five rock songs | Web Audio API |
 | Pause | freezes every bot and the race clock | `volatile` flag shared by threads |
 | Telemetry | every car reports its position and speed | in-memory queue, Kafka |
@@ -74,8 +76,9 @@ Open **http://localhost:4200**.
 1. Choose a car and press Enter: you are in the city, free to go anywhere. There is traffic:
    it stops behind you, honks if you block the way, and gets pushed if you hit it.
 2. Look for the beams of light, or press **M** and click a race to see the way there.
-3. Inside the ring, press Enter to race. Barricades close the side streets and the
-   traffic leaves.
+3. Inside the ring, press Enter to race. Light arrows show each turn. No street is
+   closed: the traffic keeps to the other streets, and if you leave the route, a red mark on
+   the map shows where to come back.
 4. At the end, race again or go back to the city, from the place where you stopped.
 
 | Key | Action |

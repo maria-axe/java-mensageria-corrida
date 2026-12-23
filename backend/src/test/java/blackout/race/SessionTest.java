@@ -43,6 +43,28 @@ class SessionTest {
     }
 
     @Test
+    void theTrafficLeavesTheRouteOfTheRaceButNotTheCity() {
+        Session busy = new Session(event -> true, null, new Traffic(Traffic.VEHICLES, 4));
+        Session.State state = busy.step(STILL);
+        for (int i = 0; i < 3000 && state.near() < 0; i++) { // on the empty lane next to the traffic
+            Snapshot me = state.cars().get(0);
+            double error = Math.IEEEremainder(Math.atan2(2285 - me.y(), 90) - me.angle(), 2 * Math.PI);
+            state = busy.step(new Controls(me.speed() < 4, false, error < -0.03, error > 0.03));
+        }
+        busy.order("race 0");
+        for (int i = 0; i < 600; i++) {
+            state = busy.step(STILL);
+            assertEquals(0, state.race());
+            for (Vehicle.View v : state.traffic()) {
+                assertTrue(!Track.SHORE.onAsphalt(v.x(), v.y()), v + " is on the route");
+            }
+        }
+        assertTrue(state.traffic().size() > 20);
+        assertTrue(state.lights().contains("5"));
+        busy.close();
+    }
+
+    @Test
     void leavingARaceContinuesFromTheSamePlace() {
         driveToTheFirstRace();
         session.order("race 0");

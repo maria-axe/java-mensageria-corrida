@@ -29,12 +29,20 @@ public class Car {
     private double impact;    // strength of the last hit, fading away
     private double progress;   // last valid position on the centre line
     private double travelledDistance; // how far it has gone since the start
+    private double away;   // how far it has driven since it left the route
+    private boolean offRoute;
     private int laps;
     private double wear;   // 0 = new tyre, 1 = worn out
 
     /** Grid spot: how far behind the line and how far from the middle of the track. */
     public Car(Track track, double delay, double lateral) {
-        ground = this.track = track;
+        this(track, track, delay, lateral);
+    }
+
+    /** The same, but free to leave the route: "ground" is where it can drive. */
+    Car(Ground ground, Track track, double delay, double lateral) {
+        this.ground = ground;
+        this.track = track;
         x = track.startLine().x() - delay;
         y = track.startLine().y() + lateral;
         progress = track.position(x, y).progress();
@@ -80,6 +88,8 @@ public class Car {
         vx = vy = spin = 0;
         drifting = nitroOn = false;
     }
+    /** Where to go back to the route, or null if the car is on it. */
+    Track.Point back() { return offRoute ? track.pointAt(progress) : null; }
     void changeTyres() { wear = 0; }
 
     /** How much the car can turn per step: the faster it is, the wider the turn. */
@@ -217,13 +227,19 @@ public class Car {
         if (outward > 0) angle -= Math.signum(flank) * 0.06 * outward;
     }
 
-    // A big jump is a shortcut over the sidewalk: it does not count, and the car must go back
+    // Every street is open, so a car can leave the route and come back further ahead. It counts
+    // if it drove about as much as it skipped. Otherwise it is a shortcut: the car must go back
     // to the point where it left. Reversing is subtracted.
     private void countLap() {
-        double now = track.position(x, y).progress();
-        double step = Math.IEEEremainder(now - progress, track.length());
-        if (Math.abs(step) > 100) return;
-        progress = now;
+        Track.Position now = track.position(x, y);
+        double step = Math.IEEEremainder(now.progress() - progress, track.length());
+        offRoute = now.distanceToLine() > track.limit() + 1 || Math.abs(step) > 100 + away;
+        if (offRoute) {
+            away += Math.hypot(vx, vy);
+            return;
+        }
+        away = 0;
+        progress = now.progress();
         travelledDistance += step;
         laps = Math.max(laps, (int) Math.floor(travelledDistance / track.length()));
     }
